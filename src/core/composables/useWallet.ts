@@ -1,7 +1,7 @@
 import {computed, ref} from 'vue'
 import {WalletService} from '../wallet-service'
 import type {Wallet} from '@/types'
-import {removeSendRecordsFrom} from '../local-send-recorder'
+import {getSendRecorder} from '../send-recorder'
 
 // Module-level reactive state — shared across every useWallet() caller
 const wallets = ref<Wallet[]>([])
@@ -197,7 +197,7 @@ export function useWallet() {
       await walletService.deleteWallet(address)
       if (removed) {
         const addresses = new Set(removed.accounts.map((a) => a.address))
-        await removeSendRecordsFrom(addresses)
+        await getSendRecorder().removeFrom?.(addresses)
       }
       await loadWalletData()
     } catch (err) {

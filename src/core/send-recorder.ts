@@ -31,7 +31,7 @@ export interface SendRecording {
   publishing(hash: string): void | Promise<void>
   published(hash: string): void
   abandon(): void
-  /** Stops the heartbeat and hands the stored record to the interrupted-send check. The record is kept. */
+  /** Stops the heartbeat and hands the stored record to the interrupted-send check. The record is kept. Does nothing after the first detach or after abandon. */
   detach(): void
 }
 
@@ -40,6 +40,8 @@ export interface SendRecorder {
   release(hash: string): Promise<void>
   /** The context of every send record still stored on this device. Absent when the recorder keeps none. */
   stored?(): Promise<SendContext[]>
+  /** Deletes the records of sends made from `addresses`. Absent when the recorder keeps none. Never rejects. */
+  removeFrom?(addresses: ReadonlySet<string>): Promise<void>
 }
 
 const noopRecording: SendRecording = {

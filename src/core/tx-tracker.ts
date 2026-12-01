@@ -94,15 +94,24 @@ export function blockStatus(block: TrackedBlock): BlockStatus {
   return isFailedCall(paired) ? 'failed' : 'executed'
 }
 
-async function isSettled(hash: string, getBlock: GetBlock): Promise<boolean> {
+// `ancestors` holds the hashes on the path from the root, so a node that
+// reports a block among its own descendants reads as pending, not as an
+// endless walk.
+async function isSettled(
+  hash: string,
+  getBlock: GetBlock,
+  ancestors: ReadonlySet<string> = new Set()
+): Promise<boolean> {
+  if (ancestors.has(hash)) return false
   const block = await getBlock(hash)
   if (!block || !block.confirmationDetail) return false
   if (!isSend(block) || !sendsToContract(block)) return true
   const paired = block.pairedAccountBlock
   if (!paired) return false
   if (isFailedCall(paired)) return true
+  const path = new Set(ancestors).add(hash)
   const settled = await Promise.all(
-    paired.descendantBlocks.map((d) => isSettled(d.hash.toString(), getBlock))
+    paired.descendantBlocks.map((d) => isSettled(d.hash.toString(), getBlock, path))
   )
   return settled.every(Boolean)
 }
@@ -129,8 +138,9 @@ export async function readStage(
   const paired = block.pairedAccountBlock
   if (!paired) return { kind: 'confirmed', momentum }
   if (isFailedCall(paired)) return { kind: 'failed', momentum }
+  const root = new Set([hash])
   const settled = await Promise.all(
-    paired.descendantBlocks.map((d) => isSettled(d.hash.toString(), getBlock))
+    paired.descendantBlocks.map((d) => isSettled(d.hash.toString(), getBlock, root))
   )
   return { kind: 'executed', pendingFollowOns: settled.filter((s) => !s).length }
 }
@@ -283,7 +293,8 @@ export function createTxTracker(deps: TxTrackerDeps): {
     let lastStage: TxStage = { kind: 'published' }
     let settled = false
 
-    while (Date.now() < tx.publishedAt + TX_TRACK_TIMEOUT_MS) {
+    // Reads at least once, so a send followed after its window still gets its stage.
+    do {
       await sleep(TX_TRACK_POLL_MS)
       let stage: TxStage
       try {
@@ -305,7 +316,7 @@ export function createTxTracker(deps: TxTrackerDeps): {
         settled = true
         break
       }
-    }
+    } while (Date.now() < tx.publishedAt + TX_TRACK_TIMEOUT_MS)
 
     const endedAwaitingRecipient =
       stageOptions.followRecipient && lastStage.kind === 'awaitingRecipient'

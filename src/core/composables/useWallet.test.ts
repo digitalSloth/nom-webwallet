@@ -6,8 +6,12 @@ const service = vi.hoisted(() => ({
   deleteWallet: vi.fn(async () => {}),
 }))
 
-const sendRecords = vi.hoisted(() => ({ removeSendRecordsFrom: vi.fn(async () => {}) }))
-vi.mock('../local-send-recorder', () => sendRecords)
+const recorder = vi.hoisted(() => ({
+  begin: vi.fn(),
+  release: vi.fn(async () => {}),
+  removeFrom: vi.fn(async () => {}),
+}))
+vi.mock('../send-recorder', () => ({ getSendRecorder: () => recorder }))
 vi.mock('../wallet-service', () => ({
   WalletService: { getInstance: () => service },
 }))
@@ -56,7 +60,7 @@ describe('useWallet.refreshLockState', () => {
 })
 
 describe('useWallet.deleteWallet', () => {
-  it('deletes the send records of the removed wallet accounts', async () => {
+  it('deletes the send records of the removed wallet accounts through the active recorder', async () => {
     const wallet = useWallet()
     service.getSnapshot.mockResolvedValue({
       wallets: [
@@ -72,6 +76,6 @@ describe('useWallet.deleteWallet', () => {
     await wallet.deleteWallet('z1base')
 
     expect(service.deleteWallet).toHaveBeenCalledWith('z1base')
-    expect(sendRecords.removeSendRecordsFrom).toHaveBeenCalledWith(new Set(['z1a', 'z1b']))
+    expect(recorder.removeFrom).toHaveBeenCalledWith(new Set(['z1a', 'z1b']))
   })
 })

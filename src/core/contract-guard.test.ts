@@ -9,11 +9,14 @@ import {
   SEND_HEARTBEAT_MS,
   SEND_STALE_MS,
   SEND_TIMEOUT_MS,
+  SESSION_KEY_PREFIX_SEND,
 } from '@/config'
 import { assertNoUnresolvedCall } from './contract-guard'
+import { installFakeChrome } from '@/test/fake-chrome'
 import { createLocalSendRecorder, localInterruptedSource } from './local-send-recorder'
 import type { SendRecord } from './send-record'
 import { getSendRecorder, setSendRecorder } from './send-recorder'
+import { createSessionSendRecorder } from './session-send-recorder'
 import { TransactionService } from './transaction-service'
 import { createMemorySendRecordStore } from './storage/send-record-store'
 import type { SendRecordStore } from './storage/send-record-store'
@@ -156,6 +159,43 @@ describe('assertNoUnresolvedCall', () => {
   })
 })
 
+describe('assertNoUnresolvedCall with the extension recorder', () => {
+  let env: ReturnType<typeof installFakeChrome>
+
+  beforeEach(() => {
+    env = installFakeChrome()
+    setSendRecorder(createSessionSendRecorder('popup'))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('refuses a burn when a session record burns the same token from the same account', async () => {
+    const burn = () => embedded.token.burnToken(TokenStandard.parse(ZNN), 1n)
+    const call = await keyOf(burn())
+    env.session.data[SESSION_KEY_PREFIX_SEND + 'rec'] = {
+      id: 'rec',
+      surface: 'tab',
+      stage: 'publishing',
+      hash: HASH_A,
+      context: { kind: 'contract', title: 'Burn', from: FROM, call },
+      startedAt: 1,
+      heartbeatAt: 1,
+    }
+
+    await expect(assertNoUnresolvedCall(burn(), FROM)).rejects.toThrow(
+      'A previous burn may still be sending. Check Activity.'
+    )
+    await expect(assertNoUnresolvedCall(burn(), OTHER)).resolves.toBe(call)
+  })
+
+  it('refuses when session storage cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(env.session, 'get').mockRejectedValue(new Error('gone'))
+    await expect(
+      assertNoUnresolvedCall(embedded.token.burnToken(TokenStandard.parse(ZNN), 1n), FROM)
+    ).rejects.toThrow("Couldn't check for earlier sends on this device. Nothing was sent.")
+  })
+})
+
 describe('a send that times out', () => {
   const burn = () => embedded.token.burnToken(TokenStandard.parse(ZNN), 1n)
   const prepared = { hash: { toString: () => HASH_A } }
@@ -188,23 +228,28 @@ describe('a send that times out', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('stays blocked for other tabs until the abandoned attempt fails', async () => {
-    let fail!: (e: Error) => void
-    const { timedOut } = start(() => new Promise((_, reject) => (fail = reject)))
+  it('clears at the timeout for an attempt still preparing, which never publishes', async () => {
+    let finish!: (v: unknown) => void
+    const publish = vi.fn(async (b: unknown) => b)
+    const { timedOut } = start(() => new Promise((resolve) => (finish = resolve)), publish)
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
     await timedOut
 
-    await expect(guard()).rejects.toThrow(blocked)
+    await expect(guard()).resolves.toBeTypeOf('string')
 
-    fail(new Error('pow failed'))
+    finish(prepared)
     await vi.advanceTimersByTimeAsync(0)
 
-    await expect(guard()).resolves.toBeTypeOf('string')
+    expect(publish).not.toHaveBeenCalled()
+    expect(await store.list()).toEqual([])
   })
 
   it('stays blocked while the late-published send is untracked, then clears on release', async () => {
     let finish!: (v: unknown) => void
-    const { timedOut } = start(() => new Promise((resolve) => (finish = resolve)))
+    const { timedOut } = start(
+      async () => prepared,
+      (b) => new Promise((resolve) => (finish = () => resolve(b)))
+    )
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
     await timedOut
 

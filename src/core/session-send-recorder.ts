@@ -77,6 +77,16 @@ function fire(call: () => Promise<unknown>): void {
   }
 }
 
+// Every well-formed send record in session storage, with its key.
+async function storedRecords(): Promise<[string, SendRecord][]> {
+  const all = await chrome.storage.session.get(null)
+  const found: [string, SendRecord][] = []
+  for (const [key, value] of Object.entries(all)) {
+    if (key.startsWith(SESSION_KEY_PREFIX_SEND) && isSendRecord(value)) found.push([key, value])
+  }
+  return found
+}
+
 export function createSessionSendRecorder(surface: SendSurface): SendRecorder {
   return {
     begin(context) {
@@ -91,6 +101,7 @@ export function createSessionSendRecorder(surface: SendSurface): SendRecorder {
         heartbeatAt: now,
       }
       let abandoned = false
+      let detached = false
 
       const write = (): void => {
         fire(() => chrome.storage.session.set({ [keyOf(id)]: record }))
@@ -108,14 +119,25 @@ export function createSessionSendRecorder(surface: SendSurface): SendRecorder {
         write()
       }, SEND_HEARTBEAT_MS)
       const stop = (): void => clearInterval(timer)
+      const forgetHeartbeat = (): void => {
+        if (record.hash !== undefined && heartbeats.get(record.hash) === stop) {
+          heartbeats.delete(record.hash)
+        }
+      }
 
       return {
         publishing(hash) {
-          if (abandoned) return
+          if (abandoned) return Promise.resolve()
           record.stage = 'publishing'
           record.hash = hash
-          write()
           heartbeats.set(hash, stop)
+          // Awaited before the publish, so a record that was not saved stops the send.
+          return chrome.storage.session.set({ [keyOf(id)]: record }).catch((err: unknown) => {
+            console.warn('Send record could not be saved before publishing', err)
+            throw new Error(
+              'The wallet could not save this send before publishing, so it was not published.'
+            )
+          })
         },
         published(hash) {
           const now = Date.now()
@@ -124,16 +146,20 @@ export function createSessionSendRecorder(surface: SendSurface): SendRecorder {
           record.publishedAt = now
           record.heartbeatAt = now
           write()
-          if (!abandoned) heartbeats.set(hash, stop)
+          if (!abandoned && !detached) heartbeats.set(hash, stop)
         },
         abandon() {
           abandoned = true
           stop()
+          forgetHeartbeat()
           ownRecordIds.delete(id)
           fire(() => chrome.storage.session.remove(keyOf(id)))
         },
         detach() {
+          if (abandoned || detached) return
+          detached = true
           stop()
+          forgetHeartbeat()
           ownRecordIds.delete(id)
           record.detached = true
           write()
@@ -161,6 +187,21 @@ export function createSessionSendRecorder(surface: SendSurface): SendRecorder {
         console.warn('Send record storage call failed', err)
       }
     },
+
+    async stored() {
+      return (await storedRecords()).map(([, record]) => record.context)
+    },
+
+    async removeFrom(addresses) {
+      try {
+        const keys = (await storedRecords())
+          .filter(([, record]) => addresses.has(record.context.from))
+          .map(([key]) => key)
+        if (keys.length > 0) await chrome.storage.session.remove(keys)
+      } catch (err) {
+        console.warn('Send record storage call failed', err)
+      }
+    },
   }
 }
 
@@ -183,12 +224,24 @@ export async function removeSendRecord(id: string): Promise<void> {
   await chrome.storage.session.remove(keyOf(id))
 }
 
+// Extension documents share one origin, so this Web Lock serialises take across them.
+const TAKE_LOCK = 'nom-wallet-send-record-take'
+
+/** Deletes the record and resolves true only when it is still stored at `stage`. */
+export async function takeSendRecord(id: string, stage: SendRecord['stage']): Promise<boolean> {
+  const take = async (): Promise<boolean> => {
+    const key = keyOf(id)
+    const found = (await chrome.storage.session.get(key))[key] as SendRecord | undefined
+    if (found?.stage !== stage) return false
+    await chrome.storage.session.remove(key)
+    return true
+  }
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  return locks ? locks.request(TAKE_LOCK, take) : take()
+}
+
 export const sessionInterruptedSource: InterruptedSource = {
   list: listInterrupted,
   remove: removeSendRecord,
-  // The extension's retry path does not race across documents.
-  take: async (id) => {
-    await removeSendRecord(id)
-    return true
-  },
+  take: takeSendRecord,
 }

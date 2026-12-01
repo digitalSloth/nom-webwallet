@@ -132,16 +132,25 @@ describe('tab lock after a page cache restore', () => {
   })
 })
 
-describe('removeSendRecordsFrom', () => {
+describe('removeFrom', () => {
   it('deletes the records of the given accounts only', async () => {
     const rec = mod.createLocalSendRecorder(store)
     rec.begin({ ...context, from: 'z1gone' })
     rec.begin({ ...context, from: 'z1kept' })
     await vi.advanceTimersByTimeAsync(0)
 
-    await mod.removeSendRecordsFrom(new Set(['z1gone']))
+    await rec.removeFrom?.(new Set(['z1gone']))
 
     expect((await all()).map((r) => r.context.from)).toEqual(['z1kept'])
+  })
+
+  it('logs and resolves when the store fails', async () => {
+    store.removeFrom = () => Promise.reject(new Error('idb down'))
+
+    await expect(
+      mod.createLocalSendRecorder(store).removeFrom?.(new Set(['z1gone']))
+    ).resolves.toBeUndefined()
+    expect(console.warn).toHaveBeenCalled()
   })
 })
 
@@ -334,6 +343,31 @@ describe('detach', () => {
     const [after] = await all()
     expect(after).toMatchObject({ stage: 'publishing', hash: 'h1' })
     expect(after.heartbeatAt).toBe(before.heartbeatAt)
+  })
+
+  it('writes nothing on a second detach, so a removed record stays removed', async () => {
+    const recording = mod.createLocalSendRecorder(store).begin(context)
+    await recording.publishing('h1')
+    recording.detach()
+    await vi.advanceTimersByTimeAsync(0)
+    const [record] = await all()
+    await mod.localInterruptedSource.remove(record.id)
+
+    recording.detach()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(await all()).toEqual([])
+  })
+
+  it('writes nothing on detach after abandon', async () => {
+    const recording = mod.createLocalSendRecorder(store).begin(context)
+    recording.abandon()
+    await vi.advanceTimersByTimeAsync(0)
+
+    recording.detach()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(await all()).toEqual([])
   })
 })
 

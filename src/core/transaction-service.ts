@@ -134,16 +134,17 @@ export class TransactionService extends ChainService {
   }
 
   // Queue a send behind earlier ones and bound it by SEND_TIMEOUT_MS, which
-  // starts when the send leaves the queue. The timed-out send is not
-  // cancelled, but it never touches `sendPhase` again. Its record stays,
-  // with the heartbeat, until the send settles or SEND_ABANDONED_DEADLINE_MS
-  // passes. A failure before the broadcast call, or a node refusal, removes the
-  // record; any other failure detaches it, in time or late, and surfaces as
-  // an unknown outcome. A late publish records
-  // `publishing` and `published` and detaches the record, so the
-  // interrupted-send check tracks and releases it like any published send.
-  // At the deadline an attempt that has not reached publishing is cancelled
-  // and its record removed; any other record is detached at its stage.
+  // starts when the send leaves the queue. The timeout releases the queue
+  // and the send lock, so an attempt that has not reached publishing by then
+  // is cancelled and its record removed: it never publishes alongside the
+  // next send. An attempt already publishing keeps running, never touches
+  // `sendPhase` again, and keeps its record, with the heartbeat, until it
+  // settles or SEND_ABANDONED_DEADLINE_MS passes, when the record is
+  // detached at its stage. A failure before the broadcast call, or a node
+  // refusal, removes the record; any other failure detaches it, in time or
+  // late, and surfaces as an unknown outcome. A late publish records
+  // `published` and detaches the record, so the interrupted-send check
+  // tracks and releases it like any published send.
   // The recording starts before the queue, so a send waiting behind another
   // is on record too.
   private publish(
@@ -178,7 +179,8 @@ export class TransactionService extends ChainService {
           (err) => {
             settled = true
             clearTimeout(deadline)
-            if (!timedOut) return
+            // A cancelled attempt's record was removed at the timeout.
+            if (!timedOut || attempt.cancelled) return
             // Past the broadcast call only a node refusal proves nothing was sent.
             if (attempt.sent && !(err instanceof PublishRejectedError)) recording?.detach()
             else recording?.abandon()
@@ -192,14 +194,12 @@ export class TransactionService extends ChainService {
             else recording?.abandon()
           } else {
             timedOut = true
-            deadline = setTimeout(() => {
-              if (attempt.publishing) {
-                recording?.detach()
-              } else {
-                attempt.cancelled = true
-                recording?.abandon()
-              }
-            }, SEND_ABANDONED_DEADLINE_MS)
+            if (attempt.publishing) {
+              deadline = setTimeout(() => recording?.detach(), SEND_ABANDONED_DEADLINE_MS)
+            } else {
+              attempt.cancelled = true
+              recording?.abandon()
+            }
           }
           throw err
         } finally {

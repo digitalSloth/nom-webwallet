@@ -151,6 +151,27 @@ describe('readStage', () => {
     })
     expect(await readStage('h', getBlock)).toEqual({ kind: 'executed', pendingFollowOns: 0 })
   })
+
+  it('reads a follow-on that lists an ancestor among its descendants as pending, and ends', async () => {
+    const pairWith = (descendants: string[]) =>
+      block({
+        blockType: CONTRACT_RECEIVE,
+        data: SUCCESS,
+        descendantBlocks: descendants.map(hashOf),
+      })
+    const blocks = blocksOf({
+      h: block({ pairedAccountBlock: pairWith(['d1']) }),
+      d1: block({ pairedAccountBlock: pairWith(['d2', 'h']) }),
+      d2: block({ pairedAccountBlock: pairWith(['d1']) }),
+    })
+    let reads = 0
+    const getBlock: GetBlock = (hash) => {
+      if (++reads > 100) throw new Error('read cap')
+      return blocks(hash)
+    }
+
+    expect(await readStage('h', getBlock)).toEqual({ kind: 'executed', pendingFollowOns: 1 })
+  })
 })
 
 describe('isFinal', () => {
@@ -284,6 +305,30 @@ describe('createTxTracker', () => {
     expect(notify).toHaveBeenLastCalledWith(expect.anything(), { kind: 'timedOut' })
     expect(notify.mock.calls.filter((c) => c[1].kind === 'timedOut')).toHaveLength(1)
     expect(stored()).toEqual([])
+  })
+
+  it('reads the stage once for a send published before the tracking window', async () => {
+    const getBlock = vi.fn(async () => confirmedRecv)
+    const notify = vi.fn()
+    createTxTracker({ getBlock, notify, storage }).track(tx('h', NOW - TX_TRACK_TIMEOUT_MS - 1))
+    await settle()
+
+    expect(getBlock).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls.map((c) => c[1])).toEqual([
+      { kind: 'published' },
+      { kind: 'received', momentum: 1234 },
+    ])
+  })
+
+  it('times out after one read for a late send that is still unconfirmed', async () => {
+    const getBlock = vi.fn(async () => null)
+    const notify = vi.fn()
+    createTxTracker({ getBlock, notify, storage }).track(tx('h', NOW - TX_TRACK_TIMEOUT_MS - 1))
+    await settle()
+    await settle()
+
+    expect(getBlock).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenLastCalledWith(expect.anything(), { kind: 'timedOut' })
   })
 
   it('reaches timedOut when getBlock never resolves', async () => {

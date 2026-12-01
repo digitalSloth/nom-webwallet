@@ -75,16 +75,6 @@ export async function resumeTabLock(): Promise<void> {
   await startTabLock()
 }
 
-/** Deletes the records of sends made from `addresses`; does nothing before the web recorder exists. */
-export async function removeSendRecordsFrom(addresses: ReadonlySet<string>): Promise<void> {
-  if (!activeStore) return
-  try {
-    await activeStore.removeFrom(addresses)
-  } catch (err) {
-    console.warn('Send record storage call failed', err)
-  }
-}
-
 async function senderState(record: SendRecord): Promise<SenderState> {
   if (!record.documentId) return 'unknown'
   if (typeof navigator === 'undefined' || !navigator.locks) return 'unknown'
@@ -125,6 +115,7 @@ export function createLocalSendRecorder(recordStore?: SendRecordStore): SendReco
         heartbeatAt: now,
       }
       let abandoned = false
+      let detached = false
 
       const write = (): void => {
         fire(() => records.put(record, { durable: false }))
@@ -137,6 +128,11 @@ export function createLocalSendRecorder(recordStore?: SendRecordStore): SendReco
         write()
       }, SEND_HEARTBEAT_MS)
       const stop = (): void => clearInterval(timer)
+      const forgetHeartbeat = (): void => {
+        if (record.hash !== undefined && heartbeats.get(record.hash) === stop) {
+          heartbeats.delete(record.hash)
+        }
+      }
 
       return {
         publishing(hash) {
@@ -158,16 +154,20 @@ export function createLocalSendRecorder(recordStore?: SendRecordStore): SendReco
           record.publishedAt = at
           record.heartbeatAt = at
           write()
-          if (!abandoned) heartbeats.set(hash, stop)
+          if (!abandoned && !detached) heartbeats.set(hash, stop)
         },
         abandon() {
           abandoned = true
           stop()
+          forgetHeartbeat()
           ownRecordIds.delete(id)
           fire(() => records.remove(id))
         },
         detach() {
+          if (abandoned || detached) return
+          detached = true
           stop()
+          forgetHeartbeat()
           ownRecordIds.delete(id)
           record.detached = true
           write()
@@ -196,6 +196,14 @@ export function createLocalSendRecorder(recordStore?: SendRecordStore): SendReco
 
     async stored() {
       return (await records.list()).filter(isSendRecord).map((record) => record.context)
+    },
+
+    async removeFrom(addresses) {
+      try {
+        await records.removeFrom(addresses)
+      } catch (err) {
+        console.warn('Send record storage call failed', err)
+      }
     },
   }
 }

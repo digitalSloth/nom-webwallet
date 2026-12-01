@@ -222,6 +222,92 @@ describe('createSessionSendRecorder', () => {
     ).resolves.toBeUndefined()
   })
 
+  it('publishing rejects with the save message when the storage write fails', async () => {
+    const recording = mod.createSessionSendRecorder('tab').begin(context)
+    await settle()
+    vi.spyOn(env.session, 'set').mockRejectedValue(new Error('quota'))
+
+    await expect(pump(Promise.resolve(recording.publishing('h1')))).rejects.toThrow(
+      'The wallet could not save this send before publishing, so it was not published.'
+    )
+  })
+
+  it('keeps publishing pending until the storage write resolves', async () => {
+    const recording = mod.createSessionSendRecorder('tab').begin(context)
+    await settle()
+    let done = false
+    void Promise.resolve(recording.publishing('h1')).then(() => {
+      done = true
+    })
+    await Promise.resolve()
+    expect(done).toBe(false)
+
+    await settle()
+    expect(done).toBe(true)
+    expect(records()[0]).toMatchObject({ stage: 'publishing', hash: 'h1' })
+  })
+
+  it('writes nothing on a second detach, so a removed record stays removed', async () => {
+    const recording = mod.createSessionSendRecorder('tab').begin(context)
+    await pump(Promise.resolve(recording.publishing('h1')))
+    recording.detach()
+    await settle()
+    await pump(mod.removeSendRecord(records()[0].id))
+
+    recording.detach()
+    await settle()
+
+    expect(records()).toEqual([])
+  })
+
+  it('writes nothing on detach after abandon', async () => {
+    const recording = mod.createSessionSendRecorder('tab').begin(context)
+    await settle()
+    recording.abandon()
+    await settle()
+
+    recording.detach()
+    await settle()
+
+    expect(records()).toEqual([])
+  })
+
+  it('stored lists the context of every well-formed send record', async () => {
+    seed({ id: 'a', context: { ...context, call: 'Token.Burn:zts1' } })
+    seed({ id: 'b', context: { ...context, from: 'z1other' } })
+    env.session.data[SESSION_KEY_PREFIX_SEND + 'bad'] = { id: 'bad' }
+    env.session.data['other:key'] = { context }
+
+    const stored = await pump(Promise.resolve(mod.createSessionSendRecorder('tab').stored?.()))
+
+    expect(stored).toEqual([
+      { ...context, call: 'Token.Burn:zts1' },
+      { ...context, from: 'z1other' },
+    ])
+  })
+
+  it('removeFrom deletes the records of the given accounts only', async () => {
+    seed({ id: 'gone', context: { ...context, from: 'z1gone' } })
+    seed({ id: 'kept', context: { ...context, from: 'z1kept' } })
+    env.session.data['other:key'] = { context: { ...context, from: 'z1gone' } }
+
+    await pump(
+      Promise.resolve(mod.createSessionSendRecorder('tab').removeFrom?.(new Set(['z1gone'])))
+    )
+
+    expect(records().map((r) => r.id)).toEqual(['kept'])
+    expect(env.session.data['other:key']).toBeDefined()
+  })
+
+  it('removeFrom logs and resolves when storage fails', async () => {
+    vi.spyOn(env.session, 'get').mockRejectedValue(new Error('gone'))
+
+    await expect(
+      pump(Promise.resolve(mod.createSessionSendRecorder('tab').removeFrom?.(new Set(['z1gone']))))
+    ).resolves.toBeUndefined()
+    expect(console.warn).toHaveBeenCalled()
+  })
+
   it('logs and carries on when a storage write fails', async () => {
     vi.spyOn(env.session, 'set').mockRejectedValue(new Error('quota'))
 
@@ -621,5 +707,37 @@ describe('sessionInterruptedSource', () => {
     await pump(mod.sessionInterruptedSource.remove('a'))
 
     expect(records().map((r) => r.id)).toEqual(['b'])
+  })
+
+  it('takes a record only at its stored stage', async () => {
+    seed({ id: 'a', stage: 'publishing', hash: 'h1' })
+
+    expect(await pump(mod.sessionInterruptedSource.take('a', 'pow-started'))).toBe(false)
+    expect(records().map((r) => r.id)).toEqual(['a'])
+    expect(await pump(mod.sessionInterruptedSource.take('a', 'publishing'))).toBe(true)
+    expect(records()).toEqual([])
+    expect(await pump(mod.sessionInterruptedSource.take('a', 'publishing'))).toBe(false)
+  })
+
+  it('lets one of two concurrent takes win', async () => {
+    seed({ id: 'a' })
+
+    const taken = await pump(
+      Promise.all([
+        mod.sessionInterruptedSource.take('a', 'pow-started'),
+        mod.sessionInterruptedSource.take('a', 'pow-started'),
+      ])
+    )
+
+    expect(taken.filter(Boolean)).toHaveLength(1)
+    expect(records()).toEqual([])
+  })
+
+  it('takes a record without Web Locks', async () => {
+    vi.stubGlobal('navigator', {})
+    seed({ id: 'a' })
+
+    expect(await pump(mod.sessionInterruptedSource.take('a', 'pow-started'))).toBe(true)
+    expect(records()).toEqual([])
   })
 })

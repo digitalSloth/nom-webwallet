@@ -412,7 +412,21 @@ describe('TransactionService send recording', () => {
     expect(calls).toEqual(['begin', 'publishing:h1', 'detach'])
   })
 
-  it('keeps the recording on the timeout while the attempt is unsettled', async () => {
+  it('keeps the recording on the timeout while the attempt is publishing', async () => {
+    const service = build(
+      async () => preparedOf('h1'),
+      () => new Promise(() => {})
+    )
+
+    const p = service.sendEmbeddedContractBlock(blockA, keyPair, undefined, ctx)
+    const rejection = expect(p).rejects.toThrow(/did not respond in time/)
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
+    await rejection
+
+    expect(calls).toEqual(['begin', 'publishing:h1'])
+  })
+
+  it('abandons the recording at the timeout while the attempt is still preparing', async () => {
     const service = build(
       () => new Promise(() => {}),
       async (b) => b
@@ -423,7 +437,7 @@ describe('TransactionService send recording', () => {
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
     await rejection
 
-    expect(calls).toEqual(['begin'])
+    expect(calls).toEqual(['begin', 'abandon'])
   })
 
   it('abandons the recording when a timed-out attempt fails before publishing', async () => {
@@ -437,7 +451,7 @@ describe('TransactionService send recording', () => {
     const rejection = expect(p).rejects.toThrow(/did not respond in time/)
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
     await rejection
-    expect(calls).toEqual(['begin'])
+    expect(calls).toEqual(['begin', 'abandon'])
 
     latePrepare.reject(new Error('pow failed'))
     await flush()
@@ -555,7 +569,7 @@ describe('TransactionService send recording', () => {
     expect(sendPhase.value).toBeNull()
   })
 
-  it('records publishing before the publish call when a timed-out attempt publishes', async () => {
+  it('never publishes a timed-out attempt that finishes preparing after the timeout', async () => {
     const latePrepare = deferred()
     const service = build(
       () => latePrepare.promise,
@@ -574,7 +588,33 @@ describe('TransactionService send recording', () => {
     await flush()
 
     expect(sendPhase.value).toBeNull()
-    expect(calls).toEqual(['begin', 'publishing:h1', 'publish-call', 'published:h1', 'detach'])
+    expect(calls).toEqual(['begin', 'abandon'])
+  })
+
+  it('lets the next send publish alone after a timed-out attempt that was still preparing', async () => {
+    const latePrepare = deferred()
+    const published: unknown[] = []
+    const service = build(
+      (b) => (b === blockA ? latePrepare.promise : Promise.resolve(preparedOf('h2'))),
+      async (b) => {
+        published.push(b)
+        return b
+      }
+    )
+
+    const p1 = service.sendEmbeddedContractBlock(blockA, keyPair, undefined, ctx)
+    const rejection = expect(p1).rejects.toThrow(/did not respond in time/)
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
+    await rejection
+
+    const p2 = service.sendEmbeddedContractBlock(blockB, keyPair, undefined, ctx)
+    latePrepare.resolve(preparedOf('h1'))
+    await p2
+    await flush()
+
+    expect(published.map((b) => (b as ReturnType<typeof preparedOf>).hash.toString())).toEqual([
+      'h2',
+    ])
   })
 
   it('detaches a record stuck mid-publish at the deadline and keeps it', async () => {
@@ -632,7 +672,7 @@ describe('TransactionService send recording', () => {
     expect(calls).toEqual(['begin', 'publishing:h1', 'abandon'])
   })
 
-  it('cancels and abandons an attempt still preparing at the deadline', async () => {
+  it('cancels and abandons an attempt still preparing at the timeout, and once only', async () => {
     const latePrepare = deferred()
     const publish = vi.fn(async (b: unknown) => b)
     const service = build(() => latePrepare.promise, publish)
@@ -641,6 +681,7 @@ describe('TransactionService send recording', () => {
     const rejection = expect(p).rejects.toThrow(/did not respond in time/)
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
     await rejection
+    expect(calls).toEqual(['begin', 'abandon'])
 
     await vi.advanceTimersByTimeAsync(SEND_ABANDONED_DEADLINE_MS)
     expect(calls).toEqual(['begin', 'abandon'])

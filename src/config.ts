@@ -169,9 +169,11 @@ export const TX_TRACK_TIMEOUT_MS = 5 * 60 * 1000
 /**
  * transaction-service.ts. Ceiling on one send once it leaves the queue. It
  * covers the node connect (CONNECT_TIMEOUT_MS), PoW and the send's RPC
- * calls, with margin.
+ * calls, with margin: PoW for a contract call without plasma can take
+ * several minutes. A send that has not started publishing by then is
+ * cancelled.
  */
-export const SEND_TIMEOUT_MS = 3 * 60 * 1000
+export const SEND_TIMEOUT_MS = 6 * 60 * 1000
 /**
  * transaction-service.ts. How long after the timeout an abandoned send may
  * stay unsettled (a hung RPC call) before its record stops its heartbeat

@@ -4,6 +4,7 @@ import type { PendingApproval } from './dapp-approvals'
 import { decodeContractCall, isEmbeddedContract } from './contract-call'
 import { messageSegments } from './message-guard'
 import type { MessageSegment } from './message-guard'
+import { isSecureMessageOrigin } from './site-permissions'
 
 export function coreTokenSymbol(tokenStandard: string): 'ZNN' | 'QSR' | null {
   if (tokenStandard === ZNN_ZTS.toString()) return 'ZNN'
@@ -34,6 +35,38 @@ export function approvalPeerIcon(approval: PendingApproval): string | null {
   if (approval.surface === 'walletconnect' && approval.action.kind === 'connect') return null
   const icon = approval.peer.icons[0]
   return icon && icon.startsWith('https://') ? icon : null
+}
+
+export const MAX_PEER_NAME_CHARS = 64
+export const MAX_PEER_URL_CHARS = 128
+
+/**
+ * A dApp-supplied name or URL as one line for the request header: hidden
+ * and reordering code points show as U+XXXX labels, line breaks and tabs as
+ * spaces, and the shown text stops at `maxChars` code points with an
+ * ellipsis, so a long or crafted value cannot push the real site out of view.
+ */
+export function peerTextView(text: string, maxChars: number): MessageSegment[] {
+  const view: MessageSegment[] = []
+  let left = maxChars
+  for (const segment of messageSegments(text.replace(/[\n\t]/g, ' '))) {
+    const chars = Array.from(segment.text)
+    if (chars.length > left) {
+      if (!segment.hidden && left > 0) {
+        view.push({ text: chars.slice(0, left).join(''), hidden: false })
+      }
+      view.push({ text: '…', hidden: false })
+      return view
+    }
+    view.push(segment)
+    left -= chars.length
+  }
+  return view
+}
+
+/** True for an in-page request from a plain-http page that is not on this computer. */
+export function isInsecurePageRequest(approval: PendingApproval): boolean {
+  return approval.surface === 'inpage' && !isSecureMessageOrigin(approval.origin)
 }
 
 export interface DecodedCallView {

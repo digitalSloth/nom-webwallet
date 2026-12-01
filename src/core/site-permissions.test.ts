@@ -96,6 +96,34 @@ describe('site permissions', () => {
     })
   })
 
+  describe('isWebOrigin', () => {
+    it.each([
+      'https://zenonhub.io',
+      'http://example.com',
+      'http://localhost:5173',
+      'http://[::1]:8000',
+    ])('accepts %s', (origin) => {
+      expect(permissions.isWebOrigin(origin)).toBe(true)
+    })
+
+    it.each([
+      'null',
+      '',
+      'chrome-extension://abc',
+      'file://',
+      'data:text/html,x',
+      'https://zenonhub.io/',
+      'https://zenonhub.io/path',
+      'HTTPS://ZENONHUB.IO',
+    ])('refuses %s', (origin) => {
+      expect(permissions.isWebOrigin(origin)).toBe(false)
+    })
+
+    it('refuses a missing origin', () => {
+      expect(permissions.isWebOrigin(undefined)).toBe(false)
+    })
+  })
+
   describe('message access', () => {
     const ACCOUNT = 'z1qyqszqgpqyqszqgpqyqszqgpqyqszqgp3cfdqg'
     const OTHER = 'z1qzal6c5s9rjnnxd2z7dvdhjxpmmj4fmw56a0mz'

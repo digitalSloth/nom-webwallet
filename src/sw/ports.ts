@@ -1,4 +1,5 @@
 import type { PortEventMessage } from '@/core/inpage-protocol'
+import { isWebOrigin } from '@/core/site-permissions'
 
 /**
  * Port registry keyed `${tabId}:${frameId}` (§6.4, §6.8). Each granted-origin
@@ -29,7 +30,7 @@ export function registerPort(port: chrome.runtime.Port): void {
   const frameId = sender?.frameId
   const origin = sender?.origin
 
-  if (tabId === undefined || frameId === undefined || !origin) {
+  if (tabId === undefined || frameId === undefined || !isWebOrigin(origin)) {
     port.disconnect()
     return
   }

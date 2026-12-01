@@ -21,10 +21,13 @@ vi.mock('vue-sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/core/wallet-service', () => ({
   WalletService: { getInstance: () => ({ getActiveAccount: async () => ACCOUNT }) },
 }))
+const node = { url: 'wss://node.example:35998' }
 vi.mock('@/core/zenon-service', () => ({
   readPersistedChainId: async () => stored.chainId,
-  ZenonService: { getInstance: () => ({ getNodeUrl: () => 'wss://node.example:35998' }) },
+  ZenonService: { getInstance: () => ({ getNodeUrl: () => node.url }) },
 }))
+const adoptPersistedNetwork = vi.fn(async () => {})
+vi.mock('@/core/persisted-network', () => ({ adoptPersistedNetwork }))
 
 type Service = typeof import('@/core/walletconnect-service')
 type Approvals = typeof import('@/core/dapp-approvals')
@@ -89,6 +92,7 @@ beforeEach(async () => {
   vi.resetModules()
   vi.stubGlobal('__IS_EXTENSION__', false)
   stored.chainId = 1
+  node.url = 'wss://node.example:35998'
   client = {
     init: vi.fn(async (h: WalletConnectClientHandlers) => {
       handlers = h
@@ -113,6 +117,43 @@ beforeEach(async () => {
 afterEach(() => {
   vi.clearAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('WalletConnect znn_info', () => {
+  const infoRequest = () => signRequest('t', 9, { request: { method: 'znn_info' } })
+
+  it('reports the node another window stored, with the stored chain id', async () => {
+    adoptPersistedNetwork.mockImplementationOnce(async () => {
+      node.url = 'wss://new.example:35998'
+    })
+    stored.chainId = 3
+
+    handlers.onRequest(infoRequest())
+    await flush()
+
+    expect(client.respond).toHaveBeenCalledWith('t', 9, {
+      address: ACCOUNT,
+      nodeUrl: 'wss://new.example:35998',
+      chainId: 3,
+    })
+  })
+
+  it('still answers when the stored node cannot be reached', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    adoptPersistedNetwork.mockImplementationOnce(async () => {
+      node.url = 'wss://new.example:35998'
+      throw new Error('Connection timed out')
+    })
+
+    handlers.onRequest(infoRequest())
+    await flush()
+
+    expect(client.respond).toHaveBeenCalledWith(
+      't',
+      9,
+      expect.objectContaining({ nodeUrl: 'wss://new.example:35998' })
+    )
+  })
 })
 
 describe('WalletConnect requests', () => {

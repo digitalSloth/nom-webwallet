@@ -35,6 +35,8 @@ const readSessionMeta = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock('@/core/walletconnect-session-meta', () => ({ readSessionMeta }))
 vi.mock('@/core/composables/useWallet', () => ({ useWallet: () => walletState }))
 vi.mock('@/core/composables/useNetwork', () => ({ useNetwork: () => networkState }))
+const adoptPersistedNetwork = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/core/persisted-network', () => ({ adoptPersistedNetwork }))
 
 type StorageListener = (changes: Record<string, unknown>, areaName: string) => void
 let storageListener: StorageListener = () => {}
@@ -87,6 +89,22 @@ describe('useWalletConnect in the extension window', () => {
 
     expect(networkState.syncNetworkConfig).toHaveBeenCalledOnce()
     expect(service.emitChainIdChange).toHaveBeenCalledWith(3)
+  })
+
+  it('adopts the node another window switched to', async () => {
+    await storageChanged('nom-wallet-selected-node')
+
+    expect(adoptPersistedNetwork).toHaveBeenCalledOnce()
+  })
+
+  it('logs a node switch it cannot connect to', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    adoptPersistedNetwork.mockRejectedValueOnce(new Error('Connection timed out'))
+
+    await storageChanged('nom-wallet-selected-node')
+
+    expect(error).toHaveBeenCalledWith('Could not connect to the stored node:', expect.any(Error))
+    error.mockRestore()
   })
 
   it('sends nothing when the stored values match this window', async () => {

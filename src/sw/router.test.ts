@@ -76,6 +76,42 @@ describe('router prompting requests', () => {
     expect(await listInbox()).toEqual([])
   })
 
+  it('keeps the tab title and favicon for a top-frame request', async () => {
+    const port = createFakePort(ORIGIN, 5)
+    Object.assign(port.sender.tab, { favIconUrl: 'https://dapp.example/icon.png' })
+    env.connect(port)
+
+    port.receive(connectRequest('ip:1'))
+    await settleStorage()
+
+    const { listInbox } = await import('@/sw/approval-inbox')
+    const [entry] = await listInbox()
+    expect([entry.title, entry.favicon, entry.topFrameHost]).toEqual([
+      'dApp',
+      'https://dapp.example/icon.png',
+      undefined,
+    ])
+  })
+
+  it('gives a subframe request neither the tab title nor the tab favicon', async () => {
+    const port = createFakePort('https://widget.example', 5, 3)
+    Object.assign(port.sender.tab, {
+      url: 'https://top.example/page',
+      title: 'Top site',
+      favIconUrl: 'https://top.example/icon.png',
+    })
+    env.connect(port)
+
+    port.receive(connectRequest('ip:1'))
+    await settleStorage()
+
+    const { listInbox } = await import('@/sw/approval-inbox')
+    const [entry] = await listInbox()
+    expect(entry).toMatchObject({ origin: 'https://widget.example', topFrameHost: 'top.example' })
+    expect(entry.title).toBeUndefined()
+    expect(entry.favicon).toBeUndefined()
+  })
+
   it('does not fill the inbox with requests that never got a window', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     env.chrome.windows.create.mockRejectedValue(new Error('No window could be created.'))
@@ -232,6 +268,53 @@ describe('router side panel routing', () => {
     expect(inbox[0].windowId).toBe(101)
     expect(inbox[0].panelWindowId).toBeUndefined()
     expect(env.chrome.runtime.getContexts).not.toHaveBeenCalled()
+  })
+})
+
+describe('router opaque and non-web origins', () => {
+  const NON_WEB = ['null', 'chrome-extension://abc', 'file://', 'https://dapp.example/']
+
+  async function readOnly(method: string, origin: string): Promise<unknown> {
+    const listener = env.chrome.runtime.onMessage.addListener.mock.calls[0][0] as (
+      message: unknown,
+      sender: { origin: string },
+      sendResponse: (response: unknown) => void
+    ) => boolean
+    const sendResponse = vi.fn()
+    listener({ channel: 'znn-provider', method }, { origin }, sendResponse)
+    await settleStorage()
+    return sendResponse.mock.calls[0][0]
+  }
+
+  it.each(NON_WEB)(
+    'answers no read-only method for %s even with a stored grant',
+    async (origin) => {
+      const { grant } = await import('@/core/site-permissions')
+      await grant(origin)
+      env.local.data['nom-wallet-selected-node'] = 'wss://node.private.example:35998'
+
+      for (const method of ['znn_isGranted', 'znn_accounts', 'znn_chainId', 'znn_nodeUrl']) {
+        expect(await readOnly(method, origin)).toEqual({
+          granted: false,
+          error: { code: 4100, message: 'No sender origin.' },
+        })
+      }
+    }
+  )
+
+  it.each(NON_WEB)('closes the port of %s and never queues its connect', async (origin) => {
+    const port = createFakePort(origin, 5)
+    const disconnect = vi.spyOn(port, 'disconnect')
+    env.connect(port)
+
+    port.receive(connectRequest('ip:1'))
+    await settleStorage()
+
+    expect(disconnect).toHaveBeenCalled()
+    expect(port.posted).toEqual([])
+    const { listInbox } = await import('@/sw/approval-inbox')
+    expect(await listInbox()).toEqual([])
+    expect(env.chrome.windows.create).not.toHaveBeenCalled()
   })
 })
 
@@ -620,12 +703,7 @@ describe('router message access', () => {
   })
 
   describe('secure origins', () => {
-    const INSECURE = [
-      'http://example.com',
-      'http://192.168.1.5',
-      'null',
-      'http://localhost.evil.com',
-    ]
+    const INSECURE = ['http://example.com', 'http://192.168.1.5', 'http://localhost.evil.com']
     const SECURE = [
       'http://zenonhub.localhost',
       'http://devnet.zenonhub.localhost',
@@ -762,6 +840,61 @@ describe('router message access', () => {
     })
   })
 
+  describe('decrypt queue depth', () => {
+    it('refuses a decrypt with -32005 while four of the origin’s are pending', async () => {
+      vi.resetModules()
+      env = installFakeChrome()
+      const gates: (() => void)[] = []
+      vi.doMock('@/sw/message-decrypt', () => ({
+        decryptForOrigin: async () => {
+          await new Promise<void>((resolve) => gates.push(resolve))
+          return { result: [] }
+        },
+      }))
+      await import('@/sw/router')
+      const { grant } = await import('@/core/site-permissions')
+      const other = 'https://other.example'
+      await grant(ORIGIN)
+      await grant(other)
+      const fire = (origin: string) => {
+        const sendResponse = vi.fn()
+        listener()(
+          { channel: 'znn-provider', method: 'znn_decryptMessages', params: validItems() },
+          { origin },
+          sendResponse
+        )
+        return sendResponse
+      }
+
+      const queued = [fire(ORIGIN), fire(ORIGIN), fire(ORIGIN), fire(ORIGIN)]
+      await settleStorage()
+      const refused = fire(ORIGIN)
+      const otherOrigin = fire(other)
+      await settleStorage()
+
+      expect(refused).toHaveBeenCalledWith({
+        granted: true,
+        error: { code: -32005, message: 'Too many pending decrypt requests.' },
+      })
+      for (const answer of queued) expect(answer).not.toHaveBeenCalled()
+      expect(otherOrigin).not.toHaveBeenCalled()
+
+      while ([...queued, otherOrigin].some((answer) => answer.mock.calls.length === 0)) {
+        gates.shift()?.()
+        await settleStorage()
+      }
+      for (const answer of queued)
+        expect(answer).toHaveBeenCalledWith({ granted: true, result: [] })
+
+      const later = fire(ORIGIN)
+      await settleStorage()
+      gates.shift()?.()
+      await settleStorage()
+      expect(later).toHaveBeenCalledWith({ granted: true, result: [] })
+      vi.doUnmock('@/sw/message-decrypt')
+    })
+  })
+
   describe('decrypt queue across both methods', () => {
     it('runs a message decrypt and an inscription decrypt of one origin one at a time', async () => {
       vi.resetModules()
@@ -840,7 +973,8 @@ describe('router message access', () => {
       expect(env.chrome.windows.create).not.toHaveBeenCalled()
     })
 
-    it.each(['http://example.com', 'null'])('refuses %s before queueing', async (origin) => {
+    it('refuses a plain-http page before queueing', async () => {
+      const origin = 'http://example.com'
       await connect(origin)
 
       expect(outcomeError(await sendMessage(sendParams(), origin))).toMatchObject({ code: 4100 })
@@ -1080,6 +1214,99 @@ describe('router message access', () => {
       expect(await decryptRequest(validItems())).toMatchObject({
         error: { code: 4100, message: 'Message access is not granted for this account.' },
       })
+    })
+
+    const OTHER_ORIGIN = 'https://other.example'
+
+    /** Queues one request per [id, method] from `origin` and returns the port. */
+    async function queueFrom(origin: string, tabId: number, requests: [string, string][]) {
+      const port = createFakePort(origin, tabId)
+      env.connect(port)
+      for (const [id, method] of requests) {
+        port.receive({
+          kind: 'request',
+          id,
+          method,
+          params: method === 'znn_sign' ? 'hi' : undefined,
+        })
+        await settleStorage()
+      }
+      return port
+    }
+
+    async function inboxIds(): Promise<string[]> {
+      const { listInbox } = await import('@/sw/approval-inbox')
+      return (await listInbox()).map((e) => e.id)
+    }
+
+    const outcomeFor = (port: { posted: unknown[] }, id: string) =>
+      (port.posted as { kind: string; id: string; error?: unknown }[]).find(
+        (m) => m.kind === 'outcome' && m.id === id
+      )
+
+    const DISCONNECTED = { code: 4100, message: 'The site was disconnected from the wallet.' }
+
+    it('settles the revoked site’s queued requests with 4100 before closing its ports', async () => {
+      await connectAndGrantMessages()
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      const port = await queueFrom(ORIGIN, 5, [
+        ['ip:1', 'znn_sign'],
+        ['ip:2', 'znn_requestMessageAccess'],
+      ])
+      const other = await queueFrom(OTHER_ORIGIN, 6, [['ip:3', 'znn_sign']])
+      let postedAtDisconnect = -1
+      vi.spyOn(port, 'disconnect').mockImplementation(() => {
+        postedAtDisconnect = port.posted.length
+      })
+
+      await revoke({ origin: ORIGIN })
+
+      expect(outcomeFor(port, 'ip:1')).toMatchObject({ error: DISCONNECTED })
+      expect(outcomeFor(port, 'ip:2')).toMatchObject({ error: DISCONNECTED })
+      expect(postedAtDisconnect).toBe(port.posted.length)
+      expect(outcomeFor(other, 'ip:3')).toBeUndefined()
+      expect(await inboxIds()).toEqual(['ip:3'])
+    })
+
+    it('settles every queued request on revoke all', async () => {
+      await connectAndGrantMessages()
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      const port = await queueFrom(ORIGIN, 5, [['ip:1', 'znn_sign']])
+      const other = await queueFrom(OTHER_ORIGIN, 6, [['ip:3', 'znn_sign']])
+
+      await revoke({})
+
+      expect(outcomeFor(port, 'ip:1')).toMatchObject({ error: DISCONNECTED })
+      expect(outcomeFor(other, 'ip:3')).toMatchObject({ error: DISCONNECTED })
+      expect(await inboxIds()).toEqual([])
+    })
+
+    it('settles only the pending message access request on a messages-only revoke', async () => {
+      await connectAndGrantMessages()
+      const port = await queueFrom(ORIGIN, 5, [
+        ['ip:1', 'znn_sign'],
+        ['ip:2', 'znn_requestMessageAccess'],
+      ])
+
+      await revoke({ origin: ORIGIN, messagesOnly: true })
+
+      expect(outcomeFor(port, 'ip:1')).toBeUndefined()
+      expect(outcomeFor(port, 'ip:2')).toMatchObject({
+        error: { code: 4100, message: 'Message access was revoked for this site.' },
+      })
+      expect(await inboxIds()).toEqual(['ip:1'])
+    })
+
+    it('settles the site’s queued requests on znn_disconnect', async () => {
+      await connectAndGrantMessages()
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      const port = await queueFrom(ORIGIN, 5, [['ip:1', 'znn_sign']])
+      await queueFrom(OTHER_ORIGIN, 6, [['ip:3', 'znn_sign']])
+
+      await send({ channel: 'znn-provider', method: 'znn_disconnect' }, { origin: ORIGIN })
+
+      expect(outcomeFor(port, 'ip:1')).toMatchObject({ error: DISCONNECTED })
+      expect(await inboxIds()).toEqual(['ip:3'])
     })
 
     it('ignores a messages-only revoke from a web page', async () => {

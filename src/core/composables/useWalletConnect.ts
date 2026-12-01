@@ -4,11 +4,13 @@ import type { SessionTypes } from '@walletconnect/types'
 import {
   STORAGE_KEY_CHAIN_ID,
   STORAGE_KEY_NETWORK_ID,
+  STORAGE_KEY_SELECTED_NODE,
   STORAGE_KEY_WALLETS,
   WALLETCONNECT_ENABLED,
 } from '@/config'
 import { WalletConnectService, walletConnectSessions } from '../walletconnect-service'
 import { readSessionMeta, type SessionMeta } from '../walletconnect-session-meta'
+import { adoptPersistedNetwork } from '../persisted-network'
 import { useWallet } from './useWallet'
 import { useNetwork } from './useNetwork'
 
@@ -72,12 +74,17 @@ export function useWalletConnect(): {
     // The extension's WalletConnect window keeps its own copy of wallet and
     // network state, and hears about a switch made in another window (the
     // main popup) only through storage. Re-reading it here moves the refs
-    // above, so their watchers send the session events.
+    // above, so their watchers send the session events. A node switch also
+    // moves this window's connection, so screens and znn_info show that node.
     if (__IS_EXTENSION__) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return
         if (STORAGE_KEY_WALLETS in changes) void wallet.loadWalletData()
-        if (STORAGE_KEY_CHAIN_ID in changes || STORAGE_KEY_NETWORK_ID in changes) {
+        if (STORAGE_KEY_SELECTED_NODE in changes) {
+          adoptPersistedNetwork().catch((err: unknown) =>
+            console.error('Could not connect to the stored node:', err)
+          )
+        } else if (STORAGE_KEY_CHAIN_ID in changes || STORAGE_KEY_NETWORK_ID in changes) {
           void network.syncNetworkConfig()
         }
       })

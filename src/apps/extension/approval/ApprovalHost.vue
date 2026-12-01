@@ -44,6 +44,12 @@ const messageUnread = ref(false)
 const pickerFor = ref<string | null>(null)
 const changeRefused = ref(false)
 
+// Changing the account needs the active wallet unlocked, as in the web dialog.
+const locked = computed(() => !wallet.isActiveWalletUnlocked.value)
+watch(locked, (isLocked) => {
+  if (isLocked) pickerFor.value = null
+})
+
 watch(
   () => currentApproval.value?.id,
   () => {
@@ -144,7 +150,7 @@ function close(): void {
       v-if="currentApproval.action.kind === 'connect' && pickerFor !== null"
       :key="currentApproval.id"
       :selected="currentApproval.account"
-      :disabled="isBusy"
+      :disabled="isBusy || locked"
       @pick="pick"
       @close="pickerFor = null"
     />
@@ -153,7 +159,7 @@ function close(): void {
       :key="currentApproval.id"
       :approval="currentApproval"
       :account-label="accountLabel"
-      :change-disabled="isBusy"
+      :change-disabled="isBusy || locked"
       @change="openPicker"
     />
     <MessageAccessScreen

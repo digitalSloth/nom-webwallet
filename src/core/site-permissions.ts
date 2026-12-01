@@ -124,6 +124,22 @@ export async function isGranted(origin: string): Promise<boolean> {
 }
 
 /**
+ * Whether a sender origin names one web site: an http or https URL that is
+ * its own origin. The opaque origin `null` of a sandboxed frame is shared by
+ * every such frame, so it may never hold a grant or reach the wallet.
+ */
+export function isWebOrigin(origin: string | undefined): origin is string {
+  if (!origin) return false
+  let url: URL
+  try {
+    url = new URL(origin)
+  } catch {
+    return false
+  }
+  return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === origin
+}
+
+/**
  * Whether an origin may hold or use message access: `https:`, or a loopback
  * host (`localhost`, `127.0.0.1`, `[::1]`, `*.localhost`) on http or https.
  * A plain-http origin can be rewritten by anyone on the network path, and the

@@ -132,7 +132,11 @@ export function stampWindow(windowId: number): Promise<void> {
   })
 }
 
-async function rejectWhere(
+/**
+ * Settles every pending entry `match` selects with `reason`, in one queued
+ * step, then delivers each outcome to its frame.
+ */
+export async function rejectWhere(
   match: (e: InboxEntry) => boolean,
   reason: ProviderError
 ): Promise<void> {

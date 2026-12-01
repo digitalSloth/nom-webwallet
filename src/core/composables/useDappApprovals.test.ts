@@ -90,6 +90,10 @@ vi.mock('@/core/contract-guard', () => ({ assertNoUnresolvedCall }))
 vi.mock('@/core/zenon-service', () => ({
   readPersistedChainId: async () => stored.chainId,
 }))
+const isGranted = vi.fn<(origin: string) => Promise<boolean>>(async () => true)
+vi.mock('@/core/site-permissions', () => ({ isGranted }))
+const adoptPersistedNetwork = vi.fn(async () => {})
+vi.mock('@/core/persisted-network', () => ({ adoptPersistedNetwork }))
 
 const { dequeueApproval, enqueueApproval, getHandlers, listApprovals, rebindApproval } =
   await import('@/core/dapp-approvals')
@@ -288,6 +292,83 @@ describe('useDappApprovals account binding', () => {
 
     expect(h.resolve).not.toHaveBeenCalled()
     expect(h.reject).toHaveBeenCalledWith({ reason: 'accountChanged' })
+  })
+})
+
+describe('useDappApprovals site grant', () => {
+  it.each([
+    ['a sign', SIGN],
+    ['a send', SEND],
+    ['a message access', { kind: 'messageAccess' } as ApprovalAction],
+  ])('refuses %s from a site revoked while it waited', async (_name, action) => {
+    const h = handlers()
+    enqueueApproval(approval(action), h)
+    isGranted.mockResolvedValueOnce(false)
+
+    await useDappApprovals().approve('ip:1')
+
+    expect(isGranted).toHaveBeenCalledWith('https://dapp.example')
+    expect(signMessage).not.toHaveBeenCalled()
+    expect(sendEmbeddedContractBlock).not.toHaveBeenCalled()
+    expect(h.resolve).not.toHaveBeenCalled()
+    expect(h.reject).toHaveBeenCalledWith({ reason: 'notConnected' })
+    expect(listApprovals()).toEqual([])
+  })
+
+  it('approves a connect from a site with no grant', async () => {
+    const h = handlers()
+    enqueueApproval(approval(CONNECT), h)
+    isGranted.mockResolvedValue(false)
+
+    await useDappApprovals().approve('ip:1')
+
+    isGranted.mockResolvedValue(true)
+    expect(h.resolve).toHaveBeenCalledWith({ kind: 'connect', address: ACCOUNT_A })
+  })
+
+  it('does not look up a grant for a WalletConnect request', async () => {
+    const h = handlers()
+    enqueueApproval(approval(SIGN, { id: 'wc:t:1', surface: 'walletconnect' }), h)
+    isGranted.mockResolvedValue(false)
+
+    await useDappApprovals().approve('wc:t:1')
+
+    isGranted.mockResolvedValue(true)
+    expect(isGranted).not.toHaveBeenCalled()
+    expect(h.resolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'signMessage' }))
+  })
+})
+
+describe('useDappApprovals stored node', () => {
+  it('adopts the stored node and chain before it publishes', async () => {
+    const h = handlers()
+    enqueueApproval(approval(SEND), h)
+
+    await useDappApprovals().approve('ip:1')
+
+    expect(adoptPersistedNetwork).toHaveBeenCalledTimes(1)
+    expect(adoptPersistedNetwork.mock.invocationCallOrder[0]).toBeLessThan(
+      sendEmbeddedContractBlock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('rejects with sendFailed and publishes nothing when the stored node cannot be reached', async () => {
+    const h = handlers()
+    enqueueApproval(approval(SEND), h)
+    adoptPersistedNetwork.mockRejectedValueOnce(new Error('Connection timed out'))
+
+    await useDappApprovals().approve('ip:1')
+
+    expect(sendEmbeddedContractBlock).not.toHaveBeenCalled()
+    expect(h.reject).toHaveBeenCalledWith({ reason: 'sendFailed', detail: 'Connection timed out' })
+  })
+
+  it('does not touch the node for a sign', async () => {
+    enqueueApproval(approval(SIGN), handlers())
+
+    await useDappApprovals().approve('ip:1')
+
+    expect(adoptPersistedNetwork).not.toHaveBeenCalled()
   })
 })
 

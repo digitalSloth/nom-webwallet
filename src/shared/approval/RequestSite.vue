@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PendingApproval } from '@/core'
-import { approvalPeerIcon } from '@/core/approval-display'
+import { Badge } from 'nom-ui'
+import {
+  approvalPeerIcon,
+  isInsecurePageRequest,
+  MAX_PEER_NAME_CHARS,
+  MAX_PEER_URL_CHARS,
+  peerTextView,
+} from '@/core/approval-display'
 import { urlHost } from '../lib/format'
 
 const props = defineProps<{ approval: PendingApproval; action: string }>()
@@ -9,6 +16,12 @@ const props = defineProps<{ approval: PendingApproval; action: string }>()
 const icon = computed(() => approvalPeerIcon(props.approval))
 const initial = computed(() => urlHost(props.approval.origin).charAt(0).toUpperCase())
 const isWalletConnect = computed(() => props.approval.surface === 'walletconnect')
+const isInsecure = computed(() => isInsecurePageRequest(props.approval))
+// A WalletConnect peer names itself and its URL, so both show with hidden
+// code points labelled and a length cap.
+const originParts = computed(() => peerTextView(props.approval.origin, MAX_PEER_URL_CHARS))
+const nameParts = computed(() => peerTextView(props.approval.peer.name, MAX_PEER_NAME_CHARS))
+const originText = computed(() => originParts.value.map((part) => part.text).join(''))
 </script>
 
 <template>
@@ -21,12 +34,28 @@ const isWalletConnect = computed(() => props.approval.surface === 'walletconnect
         <template v-else>{{ initial }}</template>
       </span>
       <span class="flex min-w-0 flex-col">
-        <span class="font-mono text-[13px] font-medium break-all">{{ approval.origin }}</span>
+        <span class="flex items-center gap-1.5">
+          <span class="font-mono text-[13px] font-medium break-all">
+            <template v-for="(part, index) in originParts" :key="index">
+              <span v-if="part.hidden" class="rounded-sm bg-destructive/15 px-0.5 text-destructive">
+                {{ part.text }}
+              </span>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </span>
+          <Badge v-if="isInsecure" variant="warning">Not secure</Badge>
+        </span>
         <span v-if="approval.topFrameHost" class="text-xs text-muted-foreground">
           embedded in {{ approval.topFrameHost }}
         </span>
-        <span v-if="isWalletConnect" class="text-xs text-muted-foreground">
-          via WalletConnect · {{ approval.peer.name }}
+        <span v-if="isWalletConnect" class="text-xs break-all text-muted-foreground">
+          via WalletConnect ·
+          <template v-for="(part, index) in nameParts" :key="index">
+            <span v-if="part.hidden" class="rounded-sm bg-destructive/15 px-0.5 text-destructive">
+              {{ part.text }}
+            </span>
+            <template v-else>{{ part.text }}</template>
+          </template>
         </span>
         <span class="text-xs text-muted-foreground">{{ action }}</span>
       </span>
@@ -40,8 +69,8 @@ const isWalletConnect = computed(() => props.approval.surface === 'walletconnect
       >
         <span class="mt-1.5 size-2 shrink-0 rounded-full bg-destructive" />
         <span class="text-destructive">
-          WalletConnect could not match this dApp to {{ approval.origin }}. The request may come
-          from a different site. Only approve it if you trust where it came from.
+          WalletConnect could not match this dApp to {{ originText }}. The request may come from a
+          different site. Only approve it if you trust where it came from.
         </span>
       </div>
       <div

@@ -7,7 +7,7 @@ import { MESSAGE_WARNINGS, POW_LIMIT_NOTE, messageApprovalView } from '@/core/me
 import { useDynamicPlasma } from '@/core/composables/useDynamicPlasma'
 import RequestSite from './RequestSite.vue'
 import { useScrollGate } from './scroll-gate'
-import { shortAddress } from '../lib/format'
+import { networkLabel, shortAddress } from '../lib/format'
 
 const props = defineProps<{ approval: PendingApproval; accountLabel: string | null }>()
 
@@ -43,6 +43,8 @@ const view = computed(() => {
           {{ shortAddress(approval.account) }}
         </span>
       </dd>
+      <dt class="self-center text-ledger text-muted-foreground">Network</dt>
+      <dd>{{ networkLabel(approval.chainId) }}</dd>
       <template v-if="view.replyTo">
         <dt class="self-center text-ledger text-muted-foreground">Reply to</dt>
         <dd class="font-mono text-xs">{{ view.replyTo }}</dd>

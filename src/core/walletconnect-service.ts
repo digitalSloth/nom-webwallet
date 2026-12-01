@@ -4,6 +4,7 @@ import type { AccountBlockTemplate } from 'znn-typescript-sdk'
 import type { SessionTypes, SignClientTypes, Verify } from '@walletconnect/types'
 import { WalletService } from './wallet-service'
 import { readPersistedChainId, ZenonService } from './zenon-service'
+import { adoptPersistedNetwork } from './persisted-network'
 import { messageProblem } from './message-guard'
 import { accountBlockProblem } from './account-block-validation'
 import { InvalidParamsError, parseAccountBlockJson } from './account-block-params'
@@ -400,6 +401,14 @@ export class WalletConnectService {
     if (!address) {
       await client.respondError(topic, rpcId, WALLET_LOCKED_ERROR)
       return
+    }
+
+    // Reports the node in storage, which another window may have switched
+    // since this one loaded. An unreachable node is still the one in use.
+    try {
+      await adoptPersistedNetwork()
+    } catch (err) {
+      console.error('Could not connect to the stored node:', err)
     }
 
     await client.respond(topic, rpcId, {

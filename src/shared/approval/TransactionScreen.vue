@@ -14,7 +14,7 @@ import {
 import { isEmbeddedContract } from '@/core/contract-call'
 import RequestSite from './RequestSite.vue'
 import { useScrollGate } from './scroll-gate'
-import { shortAddress } from '../lib/format'
+import { networkLabel, shortAddress } from '../lib/format'
 
 const props = defineProps<{ approval: PendingApproval; accountLabel: string | null }>()
 
@@ -81,6 +81,8 @@ const plasmaText = computed(() => {
             {{ shortAddress(approval.account) }}
           </span>
         </dd>
+        <dt class="self-center text-ledger text-muted-foreground">Network</dt>
+        <dd>{{ networkLabel(approval.chainId) }}</dd>
         <dt class="self-center text-ledger text-muted-foreground">Plasma</dt>
         <dd>{{ plasmaText }}</dd>
       </dl>
@@ -172,6 +174,8 @@ const plasmaText = computed(() => {
           {{ shortAddress(approval.account) }}
         </span>
       </dd>
+      <dt class="self-center text-ledger text-muted-foreground">Network</dt>
+      <dd>{{ networkLabel(approval.chainId) }}</dd>
       <dt class="self-center text-ledger text-muted-foreground">Plasma</dt>
       <dd>{{ plasmaText }}</dd>
     </dl>

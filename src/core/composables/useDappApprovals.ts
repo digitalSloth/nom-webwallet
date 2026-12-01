@@ -14,6 +14,8 @@ import { signMessage } from '../message-signing'
 import { InvalidParamsError } from '../message-guard'
 import { TransactionService } from '../transaction-service'
 import { readPersistedChainId } from '../zenon-service'
+import { adoptPersistedNetwork } from '../persisted-network'
+import { isGranted } from '../site-permissions'
 import { STORAGE_KEY_WALLETS } from '@/config'
 import { useWallet } from './useWallet'
 import { runActivity } from './useActivity'
@@ -202,6 +204,17 @@ export function useDappApprovals(): {
         return null
       }
 
+      // Guard: grant. An in-page site revoked while its request waited gets
+      // no signature and no send.
+      if (
+        approval.surface === 'inpage' &&
+        approval.action.kind !== 'connect' &&
+        !(await isGranted(approval.origin))
+      ) {
+        await settle(approval.id, () => handlers.reject({ reason: 'notConnected' }))
+        return null
+      }
+
       if (approval.action.kind === 'connect') {
         await settle(approval.id, () =>
           handlers.resolve({ kind: 'connect', address: account.address })
@@ -252,6 +265,9 @@ export function useDappApprovals(): {
             ...dappMeta(block, approval.origin),
             ...(action.kind === 'sendMessage' ? { title: 'Encrypted message' } : {}),
           }
+          // Publishes to the node another window may have switched to since
+          // this one loaded.
+          await adoptPersistedNetwork()
           const call = await assertNoUnresolvedCall(block, account.address)
           const sent = await runActivity('Sending dApp transaction', () =>
             TransactionService.getInstance().sendEmbeddedContractBlock(

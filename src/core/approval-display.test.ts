@@ -10,6 +10,8 @@ import {
   dataTextView,
   decodedCallView,
   formatApprovalAmount,
+  isInsecurePageRequest,
+  peerTextView,
 } from '@/core/approval-display'
 import type { ApprovalAction, PendingApproval } from '@/core/dapp-approvals'
 
@@ -87,6 +89,60 @@ describe('approvalPeerIcon', () => {
 
   it('uses only the first icon', () => {
     expect(approvalPeerIcon(approval('inpage', SIGN, ['http://a/i.png', https]))).toBeNull()
+  })
+})
+
+describe('peerTextView', () => {
+  const shown = (text: string, max = 64) =>
+    peerTextView(text, max)
+      .map((part) => (part.hidden ? `[${part.text}]` : part.text))
+      .join('')
+
+  it('keeps a plain name as it is', () => {
+    expect(peerTextView('Zenon Hub', 64)).toEqual([{ text: 'Zenon Hub', hidden: false }])
+  })
+
+  it('labels bidi and zero-width code points', () => {
+    expect(shown('pay\u202Elapyap\u200B')).toBe('pay[U+202E]lapyap[U+200B]')
+  })
+
+  it('shows line breaks and tabs as spaces', () => {
+    expect(shown('Zenon\nHub\tApp')).toBe('Zenon Hub App')
+  })
+
+  it('cuts a long name at the limit with an ellipsis', () => {
+    expect(shown('a'.repeat(100))).toBe('a'.repeat(64) + '…')
+  })
+
+  it('counts labels towards the limit and never cuts a label', () => {
+    expect(shown('abc\u202Edef', 5)).toBe('abc…')
+    expect(shown('abc\u202Edef', 9)).toBe('abc[U+202E]…')
+  })
+
+  it('keeps a name of exactly the limit whole', () => {
+    expect(shown('a'.repeat(64))).toBe('a'.repeat(64))
+  })
+})
+
+describe('isInsecurePageRequest', () => {
+  const at = (surface: PendingApproval['surface'], origin: string) => ({
+    ...approval(surface, SIGN, []),
+    origin,
+  })
+
+  it.each(['http://example.com', 'http://192.168.1.5'])('flags an in-page %s', (origin) => {
+    expect(isInsecurePageRequest(at('inpage', origin))).toBe(true)
+  })
+
+  it.each(['https://dapp.example', 'http://localhost:3000', 'http://127.0.0.1:8080'])(
+    'does not flag an in-page %s',
+    (origin) => {
+      expect(isInsecurePageRequest(at('inpage', origin))).toBe(false)
+    }
+  )
+
+  it('does not flag a WalletConnect peer url', () => {
+    expect(isInsecurePageRequest(at('walletconnect', 'http://example.com'))).toBe(false)
   })
 })
 

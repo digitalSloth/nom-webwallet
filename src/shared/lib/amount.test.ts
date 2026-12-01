@@ -46,6 +46,13 @@ describe('formatAmount', () => {
     expect(formatAmount(42n, 0)).toBe('42')
   })
 
+  it('formats negative amounts with a leading minus sign', () => {
+    expect(formatAmount(-1n, 8)).toBe('-0.00000001')
+    expect(formatAmount(-123456789n, 8)).toBe('-1.23456789')
+    expect(formatAmount(-100000000n, 8)).toBe('-1')
+    expect(formatAmount(-42n, 0)).toBe('-42')
+  })
+
   it.each([
     [0n, 8],
     [1n, 8],

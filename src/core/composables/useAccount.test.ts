@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { QSR_ZTS, TokenStandard, ZNN_ZTS } from 'znn-typescript-sdk'
 import { confirmRequest } from '@/shared/lib/send-draft'
 
@@ -301,5 +301,127 @@ describe('loadBalances node health', () => {
     await useAccount(ADDRESS).loadBalances()
 
     expect(reportNodeFailure).not.toHaveBeenCalled()
+  })
+})
+
+describe('account switch', () => {
+  const OTHER = 'z1qqjnwjjpnue8xmmpanz6csze6tcmtzzdtfsww7'
+  const znn = (balance: bigint) => ({
+    [ZNN_ZTS.toString()]: { balance, token: { symbol: 'ZNN', decimals: 8 } },
+  })
+  const never = () => new Promise(() => {})
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  let fresh: typeof import('./useAccount').useAccount
+
+  // Reads for ADDRESS wait on `gate`; reads for OTHER resolve at once with
+  // values distinct from those of ADDRESS.
+  function serveByAddress(gate: Promise<unknown>) {
+    const pick = <T>(address: string, first: T, other: T) =>
+      address === ADDRESS ? gate.then(() => first) : Promise.resolve(other)
+    accountService.getAccountInfo.mockImplementation((a: string) =>
+      pick(
+        a,
+        { balanceInfoMap: znn(1000n), blockCount: 4 },
+        { balanceInfoMap: znn(5n), blockCount: 2 }
+      )
+    )
+    accountService.getPlasmaInfo.mockImplementation((a: string) =>
+      pick(
+        a,
+        { currentPlasma: 9, maxPlasma: 9, qsrAmount: 7n },
+        { currentPlasma: 1, maxPlasma: 2, qsrAmount: 3n }
+      )
+    )
+    accountService.getBasicSendQuote.mockImplementation((a: string) =>
+      pick(a, { available: 100, perSend: 1 }, { available: 0, perSend: 1 })
+    )
+    accountService.getPlasmaLevel.mockImplementation((...[available]: number[]) =>
+      available > 0 ? 'high' : 'low'
+    )
+    accountService.getUnreceivedBlocks.mockImplementation((a: string) =>
+      pick(a, { list: [], count: 3 }, { list: [], count: 0 })
+    )
+    accountService.getDelegatedPillar.mockImplementation((a: string) =>
+      pick(a, { name: 'pillar-a' }, null)
+    )
+    rewardsService.getAllUncollectedRewards.mockImplementation((a: string) =>
+      pick(a, [{ reward: { znnAmount: 100000000n, qsrAmount: 200000000n } }], [])
+    )
+  }
+
+  beforeEach(async () => {
+    vi.resetModules()
+    fresh = (await import('./useAccount')).useAccount
+  })
+
+  it('keeps the new account state when the previous account reads resolve late', async () => {
+    let release!: () => void
+    serveByAddress(new Promise<void>((resolve) => (release = resolve)))
+    const current = ref<string | null>(ADDRESS)
+    const account = fresh(() => current.value)
+    const loadFirst = account.loadAccountData()
+
+    current.value = OTHER
+    await nextTick()
+    await flush()
+    release()
+    await loadFirst
+
+    expect(account.balances.value).toMatchObject([{ balance: '5' }])
+    expect(account.accountHeight.value).toBe(2)
+    expect(account.currentPlasma.value).toBe(1)
+    expect(account.maxPlasma.value).toBe(2)
+    expect(account.fusedQsr.value).toBe('3')
+    expect(account.plasmaLevel.value).toBe('low')
+    expect(account.unreceivedCount.value).toBe(0)
+    expect(account.delegatedPillar.value).toBeNull()
+    expect(account.totalZnnRewards.value).toBe('0')
+    expect(account.totalQsrRewards.value).toBe('0')
+    current.value = null
+    await nextTick()
+  })
+
+  it('clears the previous account state before the new account loads', async () => {
+    serveByAddress(Promise.resolve())
+    const current = ref<string | null>(ADDRESS)
+    const account = fresh(() => current.value)
+    await account.loadAccountData()
+    expect(account.unreceivedCount.value).toBe(3)
+
+    accountService.getAccountInfo.mockImplementation(never)
+    accountService.getPlasmaInfo.mockImplementation(never)
+    accountService.getUnreceivedBlocks.mockImplementation(never)
+    accountService.getDelegatedPillar.mockImplementation(never)
+    rewardsService.getAllUncollectedRewards.mockImplementation(never)
+    current.value = OTHER
+    await nextTick()
+
+    expect(account.balances.value).toEqual([])
+    expect(account.znnBalance.value).toBe('0')
+    expect(account.accountHeight.value).toBe(0)
+    expect(account.currentPlasma.value).toBe(0)
+    expect(account.fusedQsr.value).toBe('0')
+    expect(account.unreceivedCount.value).toBe(0)
+    expect(account.delegatedPillar.value).toBeNull()
+    expect(account.totalZnnRewards.value).toBe('0')
+    current.value = null
+    await nextTick()
+  })
+
+  it('is not a new account after a lock until its reload finishes', async () => {
+    const current = ref<string | null>(ADDRESS)
+    const account = fresh(() => current.value)
+    await account.loadBalances()
+    expect(account.isNewAccount.value).toBe(true)
+
+    current.value = null
+    await nextTick()
+    accountService.getAccountInfo.mockImplementation(never)
+    current.value = ADDRESS
+    await nextTick()
+
+    expect(account.isNewAccount.value).toBe(false)
+    current.value = null
+    await nextTick()
   })
 })

@@ -13,6 +13,7 @@ export function parseAmount(input: string, decimals: number): bigint | null {
 
 /** Raw base units to decimal text without trailing zeros; the inverse of parseAmount. */
 export function formatAmount(raw: bigint, decimals: number): string {
+  if (raw < 0n) return `-${formatAmount(-raw, decimals)}`
   if (decimals === 0) return raw.toString()
   const digits = raw.toString().padStart(decimals + 1, '0')
   const whole = digits.slice(0, -decimals)

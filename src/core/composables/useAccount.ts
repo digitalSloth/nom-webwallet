@@ -23,6 +23,24 @@ const totalZnnRewards = ref<string>('0')
 const totalQsrRewards = ref<string>('0')
 // The address whose balances the last successful read covered.
 const loadedFor = ref<string | null>(null)
+// Bumped when the account changes and when a full load starts. A read
+// that resolves after a newer bump belongs to an older load, so it is
+// dropped instead of overwriting the state of the account now shown.
+let generation = 0
+
+function resetAccountState() {
+  balances.value = []
+  plasmaLevel.value = 'low'
+  currentPlasma.value = 0
+  maxPlasma.value = 0
+  fusedQsr.value = '0'
+  unreceivedCount.value = 0
+  accountHeight.value = 0
+  delegatedPillar.value = null
+  totalZnnRewards.value = '0'
+  totalQsrRewards.value = '0'
+  loadedFor.value = null
+}
 
 // The extension popup has no staking UI, so it skips the delegation and
 // rewards reads.
@@ -75,6 +93,10 @@ export function useAccount(accountAddress: string | null | (() => string | null)
     return accountAddress
   })
 
+  function isStale(startedAt: number, target: string): boolean {
+    return startedAt !== generation || address.value !== target
+  }
+
   const isNewAccount = computed(
     () =>
       address.value !== null &&
@@ -91,11 +113,13 @@ export function useAccount(accountAddress: string | null | (() => string | null)
     }
 
     const target = address.value
+    const startedAt = generation
     isLoading.value = true
     error.value = null
 
     try {
       const accInfo = await accountService.getAccountInfo(target)
+      if (isStale(startedAt, target)) return
 
       balances.value = Object.entries(accInfo?.balanceInfoMap || {}).map(([zts, info]) => ({
         tokenStandard: zts,
@@ -111,6 +135,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       loadedFor.value = target
     } catch (err) {
       reportNodeFailure()
+      if (isStale(startedAt, target)) return
       error.value = err instanceof Error ? err.message : 'Failed to load balances'
       console.error('Failed to load account balances:', err)
     } finally {
@@ -128,17 +153,21 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       return
     }
 
+    const target = address.value
+    const startedAt = generation
     try {
       const [plasmaInfo, quote] = await Promise.all([
-        accountService.getPlasmaInfo(address.value),
-        accountService.getBasicSendQuote(address.value),
+        accountService.getPlasmaInfo(target),
+        accountService.getBasicSendQuote(target),
       ])
+      if (isStale(startedAt, target)) return
       currentPlasma.value = plasmaInfo.currentPlasma
       maxPlasma.value = plasmaInfo.maxPlasma
       fusedQsr.value = plasmaInfo.qsrAmount.toString()
       plasmaLevel.value = accountService.getPlasmaLevel(quote.available, quote.perSend)
     } catch (err) {
       console.error('Failed to load plasma info:', err)
+      if (isStale(startedAt, target)) return
       plasmaLevel.value = 'low'
       currentPlasma.value = 0
       maxPlasma.value = 0
@@ -153,11 +182,15 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       return
     }
 
+    const target = address.value
+    const startedAt = generation
     try {
-      const result = await accountService.getUnreceivedBlocks(address.value, 0, 1)
+      const result = await accountService.getUnreceivedBlocks(target, 0, 1)
+      if (isStale(startedAt, target)) return
       unreceivedCount.value = result.count || result.list?.length || 0
     } catch (err) {
       console.error('Failed to load unreceived count:', err)
+      if (isStale(startedAt, target)) return
       unreceivedCount.value = 0
     }
   }
@@ -169,11 +202,15 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       return
     }
 
+    const target = address.value
+    const startedAt = generation
     try {
-      const delegation = await accountService.getDelegatedPillar(address.value)
+      const delegation = await accountService.getDelegatedPillar(target)
+      if (isStale(startedAt, target)) return
       delegatedPillar.value = delegation?.name || null
     } catch (err) {
       console.error('Failed to load delegation info:', err)
+      if (isStale(startedAt, target)) return
       delegatedPillar.value = null
     }
   }
@@ -186,8 +223,11 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       return
     }
 
+    const target = address.value
+    const startedAt = generation
     try {
-      const rewards = await rewardsService.getAllUncollectedRewards(address.value)
+      const rewards = await rewardsService.getAllUncollectedRewards(target)
+      if (isStale(startedAt, target)) return
 
       const znnTotal = rewards.reduce((sum, reward) => {
         return sum + BigInt(reward.reward.znnAmount.toString())
@@ -201,6 +241,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       totalQsrRewards.value = addNumberDecimals(qsrTotal.toString(), 8)
     } catch (err) {
       console.error('Failed to load rewards info:', err)
+      if (isStale(startedAt, target)) return
       totalZnnRewards.value = '0'
       totalQsrRewards.value = '0'
     }
@@ -225,6 +266,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
   async function loadAccountData() {
     if (!address.value) return
 
+    generation++
     isLoading.value = true
     error.value = null
 
@@ -249,21 +291,13 @@ export function useAccount(accountAddress: string | null | (() => string | null)
 
   // Watch address changes, reload data and maintain polling
   watch(address, (newAddress) => {
+    generation++
+    resetAccountState()
     if (newAddress) {
       loadAccountData()
       startPolling(loadAccountData)
     } else {
       stopPolling()
-      balances.value = []
-      plasmaLevel.value = 'low'
-      currentPlasma.value = 0
-      maxPlasma.value = 0
-      fusedQsr.value = '0'
-      unreceivedCount.value = 0
-      accountHeight.value = 0
-      delegatedPillar.value = null
-      totalZnnRewards.value = '0'
-      totalQsrRewards.value = '0'
     }
   })
 

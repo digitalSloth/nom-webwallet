@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import type { RouteRecordNameGeneric } from 'vue-router'
-import type { RecordedSendContext } from '@/core/send-record'
+import type { SendContext } from '@/core/send-recorder'
 import { ZenonService } from '@/core/zenon-service'
 import { parseAmount } from './amount'
 
@@ -92,7 +92,7 @@ export interface SendRequest {
   recipient: string
   tokenStandard: string
   amount: bigint
-  context: Omit<RecordedSendContext, 'from'>
+  context: Omit<SendContext, 'from'>
 }
 
 /** Exactly what Confirm publishes for `draft`; null when `draft.amount` does not parse at `draft.decimals`. */

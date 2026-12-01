@@ -4,12 +4,6 @@ import type { SendContext } from './send-recorder'
 // Declared here, not imported from an app: core never imports from apps.
 export type SendSurface = 'popup' | 'tab' | 'window' | 'approval' | 'web' | 'sidepanel'
 
-/** A send's context as its record stores it. */
-export interface RecordedSendContext extends SendContext {
-  /** The chain the send was signed for. Only a Send-page send records it. */
-  chainId?: number
-}
-
 export interface SendRecord {
   id: string
   surface: SendSurface
@@ -17,7 +11,7 @@ export interface SendRecord {
   hash?: string
   /** The sending document, resolved just after the send starts. */
   documentId?: string
-  context: RecordedSendContext
+  context: SendContext
   startedAt: number
   publishedAt?: number
   /** Set when the sending tab gave up waiting on an attempt that may still run. */

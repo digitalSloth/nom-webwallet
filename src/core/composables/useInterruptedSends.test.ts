@@ -3,7 +3,7 @@ import type { Router } from 'vue-router'
 
 import { SEND_HEARTBEAT_MS, SEND_STALE_MS, SESSION_KEY_PREFIX_SEND } from '@/config'
 import { installFakeChrome } from '@/test/fake-chrome'
-import type { InterruptedRecord, RecordedSendContext } from '../send-record'
+import type { InterruptedRecord } from '../send-record'
 import type { SendContext } from '../send-recorder'
 import type { SendRecord } from '../session-send-recorder'
 
@@ -388,7 +388,7 @@ describe('startInterruptedChecks', () => {
 })
 
 describe('retryTarget', () => {
-  const record = (over: Partial<RecordedSendContext> = {}): SendRecord => ({
+  const record = (over: Partial<SendContext> = {}): SendRecord => ({
     id: 'r',
     surface: 'popup',
     stage: 'pow-started',

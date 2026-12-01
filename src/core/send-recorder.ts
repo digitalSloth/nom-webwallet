@@ -20,6 +20,8 @@ export interface SendContext {
   progress?: string
   /** The contract method and target this send calls, e.g. `Token.Burn:zts1...`. See contract-guard. */
   call?: string
+  /** The chain the send was signed for. Only a Send-page send records it. */
+  chainId?: number
   /** Set for an auto-receive: the PoW overlay stays hidden and the interrupted-send check drops the record unless it was published. */
   background?: boolean
 }

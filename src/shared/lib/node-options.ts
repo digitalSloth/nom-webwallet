@@ -1,5 +1,6 @@
 import { CONNECT_TIMEOUT_MS, DEFAULT_NODES } from '@/config'
 import { NodeChainMismatchError } from '@/core/composables/useNetwork'
+import { canonicalNodeUrl } from '@/core/custom-nodes'
 import type { NodeEntry } from '@/types'
 import { urlHost } from '@/shared/lib/format'
 
@@ -33,12 +34,15 @@ export function nodeOptions(customNodes: readonly NodeEntry[]): NodeOption[] {
   return options
 }
 
-/** The trimmed text when it starts with `ws://` or `wss://` and parses as a URL with a non-empty host, else null. */
+/**
+ * The trimmed text in canonical form (see canonicalNodeUrl) when it starts
+ * with `ws://` or `wss://` and parses as a URL with a non-empty host, else null.
+ */
 export function parseNodeUrl(text: string): string | null {
   const trimmed = text.trim()
   if (!trimmed.startsWith('wss://') && !trimmed.startsWith('ws://')) return null
   try {
-    return new URL(trimmed).hostname !== '' ? trimmed : null
+    return new URL(trimmed).hostname !== '' ? canonicalNodeUrl(trimmed) : null
   } catch {
     return null
   }

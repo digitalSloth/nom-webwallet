@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
-import { useInterruptedSends, useWallet } from '@/core'
+import { useInterruptedSends, useNetwork, useWallet } from '@/core'
 import { classify } from '@/core/send-record'
 import { Button } from 'nom-ui'
 import { AlertTriangleIcon, XCircleIcon } from 'lucide-vue-next'
@@ -12,6 +12,7 @@ import { injectSmallHost } from '@/apps/small/host'
 
 const router = useRouter()
 const wallet = useWallet()
+const network = useNetwork()
 const { current: record, dismiss, claim, retryTarget } = useInterruptedSends()
 
 const acting = ref(false)
@@ -23,7 +24,9 @@ watchEffect(() => {
 const notSent = computed(() => record.value !== null && classify(record.value).kind === 'notSent')
 const place = injectSmallHost().placeLabel
 const target = computed(() =>
-  record.value ? retryTarget(record.value, wallet.activeAccountAddress.value) : null
+  record.value
+    ? retryTarget(record.value, wallet.activeAccountAddress.value, network.chainId.value)
+    : null
 )
 const context = computed(() => record.value?.context ?? null)
 
@@ -69,6 +72,7 @@ async function tryAgain(): Promise<void> {
         amount: formatAmount(BigInt(c.amount as string), c.decimals as number),
         recipient: c.recipient as string,
         from: c.from,
+        chainId: c.chainId as number,
       }
       await router.replace({ name: 'send-review' })
     } else if (retry === 'receive') {

@@ -38,9 +38,13 @@ vi.mock('@/core', async () => ({
   useNetwork: () => network,
   useNodes: () => nodes,
 }))
-vi.mock('@/core/custom-nodes', async () => {
+vi.mock('@/core/custom-nodes', async (importOriginal) => {
   const { DEFAULT_NODES } = await import('@/config')
-  return { isBuiltInNode: (url: string) => DEFAULT_NODES.some((node) => node.url === url) }
+  const { canonicalNodeUrl } = await importOriginal<typeof import('@/core/custom-nodes')>()
+  return {
+    canonicalNodeUrl,
+    isBuiltInNode: (url: string) => DEFAULT_NODES.some((node) => node.url === url),
+  }
 })
 
 const { parseDeepLink, deepLinkFailureText, linkEntry, linkPreview, useDeepLink } =
@@ -53,8 +57,8 @@ describe('parseDeepLink', () => {
   })
 
   it('accepts ws and wss nodes and trims them', () => {
-    expect(parseDeepLink({ node: ' wss://a.example:443 ' })).toEqual({
-      node: 'wss://a.example:443',
+    expect(parseDeepLink({ node: ' wss://a.example:4443 ' })).toEqual({
+      node: 'wss://a.example:4443',
       chainId: null,
       networkId: null,
     })
@@ -62,6 +66,19 @@ describe('parseDeepLink', () => {
       node: 'ws://127.0.0.1:35998',
     })
   })
+
+  it('returns a node with a trailing slash in the form of the built-in node', () => {
+    expect(parseDeepLink({ node: 'wss://node.zenonhub.io:35998/' })).toMatchObject({
+      node: 'wss://node.zenonhub.io:35998',
+    })
+  })
+
+  it.each(['wss://u:p@evil.example/', 'wss://n\u043Ede.example/'])(
+    'rejects the node %s that reads differently once reduced to its origin',
+    (node) => {
+      expect(parseDeepLink({ node })).toBe('invalid')
+    }
+  )
 
   it.each([
     'wss://node.zenon.network@evil.example',

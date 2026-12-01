@@ -1,6 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const chain = vi.hoisted(() => ({ id: 1 }))
+vi.mock('@/core/zenon-service', () => ({
+  ZenonService: { getInstance: () => ({ getChainId: () => chain.id }) },
+}))
+
 import {
   confirmRequest,
+  draftFor,
   keepSendForm,
   sendDraft,
   sendFormStash,
@@ -13,6 +20,7 @@ import type { SendDraft } from './send-draft'
 afterEach(() => {
   sendDraft.value = null
   sendFormStash.value = null
+  chain.id = 1
 })
 
 describe('sendFormStash', () => {
@@ -119,6 +127,7 @@ describe('sendRequest', () => {
     amount: '0.12345678',
     recipient: 'z1to',
     from: 'z1from',
+    chainId: 1,
   }
 
   it('carries the reviewed amount, recipient, token and sender', () => {
@@ -139,6 +148,7 @@ describe('sendRequest', () => {
       symbol: 'QSR',
       tokenStandard: 'zts1qsr',
       recipient: 'z1to',
+      chainId: 1,
     })
   })
 
@@ -155,6 +165,7 @@ describe('confirmRequest', () => {
     amount: '1.5',
     recipient: 'z1to',
     from: 'z1from',
+    chainId: 1,
   }
 
   it('returns null without a draft', () => {
@@ -171,5 +182,47 @@ describe('confirmRequest', () => {
 
   it('returns the send request for the reviewed account', () => {
     expect(confirmRequest(draft, 'z1from')).toEqual(sendRequest(draft))
+  })
+
+  it('returns null when the wallet is on another chain than the reviewed one', () => {
+    chain.id = 3
+
+    expect(confirmRequest(draft, 'z1from')).toBeNull()
+  })
+})
+
+describe('draftFor', () => {
+  const draft: SendDraft = {
+    tokenStandard: 'zts1qsr',
+    symbol: 'QSR',
+    decimals: 8,
+    amount: '1.5',
+    recipient: 'z1to',
+    from: 'z1from',
+    chainId: 1,
+  }
+
+  it('returns the draft for the reviewed account on the reviewed chain', () => {
+    sendDraft.value = draft
+
+    expect(draftFor('z1from')).toEqual(draft)
+  })
+
+  it('returns null for another account or no account', () => {
+    sendDraft.value = draft
+
+    expect(draftFor('z1other')).toBeNull()
+    expect(draftFor(null)).toBeNull()
+  })
+
+  it('returns null when the wallet is on another chain', () => {
+    sendDraft.value = draft
+    chain.id = 3
+
+    expect(draftFor('z1from')).toBeNull()
+  })
+
+  it('returns null without a draft', () => {
+    expect(draftFor('z1from')).toBeNull()
   })
 })

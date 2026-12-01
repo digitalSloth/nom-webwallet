@@ -3,6 +3,7 @@ import type { Router } from 'vue-router'
 
 import { SEND_HEARTBEAT_MS, SEND_STALE_MS, SESSION_KEY_PREFIX_SEND } from '@/config'
 import { installFakeChrome } from '@/test/fake-chrome'
+import type { InterruptedRecord, RecordedSendContext } from '../send-record'
 import type { SendContext } from '../send-recorder'
 import type { SendRecord } from '../session-send-recorder'
 
@@ -233,6 +234,48 @@ describe('checkInterrupted', () => {
     expect(sends.useInterruptedSends().current.value?.id).toBe('p')
   })
 
+  it('does not bring back a record dismissed while a check was listing', async () => {
+    const record = seed({ id: 'p', surface: 'popup', heartbeatAt: NOW - 2000 })
+    await check({ popupStart: true })
+    router.replace.mockReset()
+    let release: (records: InterruptedRecord[]) => void = () => {}
+    sends.configureInterruptedSends({
+      list: () => new Promise((resolve) => (release = resolve)),
+      remove: async () => {},
+      take: async () => true,
+    })
+    const { current, dismiss } = sends.useInterruptedSends()
+
+    const running = sends.checkInterrupted(router as unknown as Router, { popupStart: false })
+    await dismiss('p')
+    release([{ ...record, senderGone: false }])
+    await running
+
+    expect(current.value).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('does not bring back a record claimed while a check was listing', async () => {
+    const record = seed({ id: 'p', surface: 'popup', heartbeatAt: NOW - 2000 })
+    await check({ popupStart: true })
+    router.replace.mockReset()
+    let release: (records: InterruptedRecord[]) => void = () => {}
+    sends.configureInterruptedSends({
+      list: () => new Promise((resolve) => (release = resolve)),
+      remove: async () => {},
+      take: async () => true,
+    })
+    const { current, claim } = sends.useInterruptedSends()
+
+    const running = sends.checkInterrupted(router as unknown as Router, { popupStart: false })
+    await claim(record)
+    release([{ ...record, senderGone: false }])
+    await running
+
+    expect(current.value).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   it('lists several interrupted sends oldest first', async () => {
     seed({ id: 'late', surface: 'popup', startedAt: NOW - 10 })
     seed({ id: 'early', surface: 'popup', startedAt: NOW - 500 })
@@ -345,19 +388,27 @@ describe('startInterruptedChecks', () => {
 })
 
 describe('retryTarget', () => {
-  const record = (over: Partial<SendContext> = {}): SendRecord => ({
+  const record = (over: Partial<RecordedSendContext> = {}): SendRecord => ({
     id: 'r',
     surface: 'popup',
     stage: 'pow-started',
-    context: { ...context, ...over },
+    context: { ...context, chainId: 3, ...over },
     startedAt: NOW,
     heartbeatAt: NOW,
   })
-  const target = (r: SendRecord, address: string | null = ACCOUNT) =>
-    sends.useInterruptedSends().retryTarget(r, address)
+  const target = (r: SendRecord, address: string | null = ACCOUNT, chainId = 3) =>
+    sends.useInterruptedSends().retryTarget(r, address, chainId)
 
-  it('is send-review for a complete send of the active account', () => {
+  it('is send-review for a complete send of the active account on the current chain', () => {
     expect(target(record())).toBe('send-review')
+  })
+
+  it('is null for a send signed for another chain', () => {
+    expect(target(record(), ACCOUNT, 1)).toBeNull()
+  })
+
+  it('is null for a send recorded without a chain', () => {
+    expect(target(record({ chainId: undefined }))).toBeNull()
   })
 
   it('is receive for a receive of the active account', () => {

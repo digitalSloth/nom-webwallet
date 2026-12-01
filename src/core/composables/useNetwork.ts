@@ -41,6 +41,12 @@ export function useNetwork() {
   const zenonService = ZenonService.getInstance()
   const transactionService = TransactionService.getInstance()
 
+  // The node's frontier momentum, read without touching reactive state.
+  async function readFrontier(): Promise<{ height: number; chainIdentifier: number }> {
+    await transactionService.ensureInitialized()
+    return zenonService.getZenon().ledger.getFrontierMomentum()
+  }
+
   // Verify connection by making a real API call
   // Returns the node's chain id, or null when the node did not answer.
   async function checkConnection(): Promise<number | null> {
@@ -48,8 +54,7 @@ export function useNetwork() {
     error.value = null
 
     try {
-      await transactionService.ensureInitialized()
-      const momentum = await zenonService.getZenon().ledger.getFrontierMomentum()
+      const momentum = await readFrontier()
       currentMomentum.value = momentum.height
       isConnected.value = true
       reportNodeSuccess()
@@ -66,8 +71,11 @@ export function useNetwork() {
   }
 
   // Connect to a node, check it serves the entry's chain, then persist the
-  // node with its chain and network ID and apply them. A failure at any step
-  // restores the previous node and IDs.
+  // node with its chain and network ID and apply them. currentNode,
+  // isConnected and the IDs change only once the chain is verified and
+  // applied, so nothing keyed on them (auto-receive) runs against an
+  // unverified node or with the old chain ID. A failure at any step restores
+  // the previous node and IDs.
   async function selectNode(entry: NodeEntry) {
     isChecking.value = true
     error.value = null
@@ -80,14 +88,15 @@ export function useNetwork() {
     let persistStarted = false
     let reachedNode = false
     try {
-      currentNode.value = entry.url
       await zenonService.changeNode(entry.url)
-      const nodeChainId = await checkConnection()
-      if (nodeChainId === null) {
-        // checkConnection() swallows its error but records the reason in
-        // error.value — surface it so the caller can report the failure.
-        throw new Error(error.value ?? 'Failed to connect to node')
+      let momentum: { height: number; chainIdentifier: number }
+      try {
+        momentum = await readFrontier()
+      } catch (err) {
+        reportNodeFailure()
+        throw err
       }
+      const nodeChainId = momentum.chainIdentifier
       reachedNode = true
       if (nodeChainId !== entry.chainId) {
         throw new NodeChainMismatchError(nodeChainId, entry.chainId)
@@ -102,8 +111,12 @@ export function useNetwork() {
         storageService.set(STORAGE_KEY_NETWORK_ID, entry.networkId),
       ])
       ZenonService.updateNetworkConfig(entry.chainId, entry.networkId)
+      currentNode.value = entry.url
       chainId.value = entry.chainId
       networkId.value = entry.networkId
+      currentMomentum.value = momentum.height
+      isConnected.value = true
+      reportNodeSuccess()
     } catch (err) {
       currentNode.value = previous.url
       isConnected.value = false
@@ -159,13 +172,12 @@ export function useNetwork() {
   // ZenonService resolves the persisted node + network config from storage
   // before opening its first connection (see applyPersistedConfig), so any data
   // load that races us still connects straight to the saved node — no
-  // default-node round-trip. Here we just trigger the connection and mirror the
-  // resolved values into reactive state for the UI.
+  // default-node round-trip. The resolved values reach reactive state before
+  // the connection check, so a node switch during boot rolls back to the
+  // saved node and IDs.
   async function initialize() {
+    await loadConfig()
     await checkConnection()
-    currentNode.value = zenonService.getNodeUrl()
-    chainId.value = zenonService.getChainId()
-    networkId.value = zenonService.getNetworkId()
     if (networkOptions.nodeRetry) startNodeRetry(checkConnection)
   }
 

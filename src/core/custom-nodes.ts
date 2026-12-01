@@ -3,8 +3,24 @@ import type { NodeEntry } from '@/types'
 import { storageService } from './storage/storage-service'
 import { readPersistedChainId, readPersistedNetworkId } from './zenon-service'
 
+/**
+ * `url` as its origin when it has no path, query or fragment, so
+ * `wss://host:35998/` and `wss://host:35998` name the same node. Any other
+ * URL, or text that does not parse, comes back unchanged.
+ */
+export function canonicalNodeUrl(url: string): string {
+  try {
+    const parsed = new URL(url)
+    const bare = parsed.pathname === '/' && parsed.search === '' && parsed.hash === ''
+    return bare && parsed.origin !== 'null' ? parsed.origin : url
+  } catch {
+    return url
+  }
+}
+
 export function isBuiltInNode(url: string): boolean {
-  return DEFAULT_NODES.some((node) => node.url === url)
+  const canonical = canonicalNodeUrl(url)
+  return DEFAULT_NODES.some((node) => canonicalNodeUrl(node.url) === canonical)
 }
 
 function isId(value: unknown): value is number {

@@ -61,6 +61,16 @@ describe('parseNodeUrl', () => {
     expect(parseNodeUrl(' ws://127.0.0.1:35997 ')).toBe('ws://127.0.0.1:35997')
   })
 
+  it('drops the trailing slash of a URL with no path, query or fragment', () => {
+    expect(parseNodeUrl('wss://node.zenonhub.io:35998/')).toBe('wss://node.zenonhub.io:35998')
+  })
+
+  it('keeps a URL with a path, query or fragment as typed', () => {
+    expect(parseNodeUrl('wss://a.example:1/ws')).toBe('wss://a.example:1/ws')
+    expect(parseNodeUrl('wss://a.example:1/?x=1')).toBe('wss://a.example:1/?x=1')
+    expect(parseNodeUrl('wss://a.example:1/#x')).toBe('wss://a.example:1/#x')
+  })
+
   it.each([
     '',
     '   ',

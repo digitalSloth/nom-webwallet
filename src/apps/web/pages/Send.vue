@@ -11,6 +11,7 @@ import {
 } from '@/core'
 import { Address, Alert, Amount, Button, Input, Spinner, TokenIcon } from 'nom-ui'
 import { WalletIcon } from 'lucide-vue-next'
+import { ZNN_ZTS } from 'znn-typescript-sdk'
 import { PublishRejectedError, SEND_TIMEOUT_MESSAGE } from '@/core/transaction-service'
 import type { BalanceInfo } from '@/types'
 import { trackSend } from '@/shared/lib/unresolved-send'
@@ -18,6 +19,7 @@ import { amountShare, formatAmount, isValidAddress, parseAmount } from '@/shared
 import { explorerAccountUrl, shortAddress, urlHost } from '@/shared/lib/format'
 import {
   confirmRequest,
+  draftFor,
   keepSendForm,
   senderChanged,
   sendDraft,
@@ -47,8 +49,9 @@ const tokens = computed(() => account.balances.value.filter((b) => BigInt(b.bala
 const token = ref<BalanceInfo | null>(null)
 
 // A stash from leaving for the plasma page wins over the draft; it is used once, for its own account.
+// The draft fills the form only for the account and chain it was reviewed for.
 const stash = takeSendFormStash(active())
-const saved = stash ? null : sendDraft.value
+const saved = stash ? null : draftFor(active())
 const queryToken = typeof route.query.token === 'string' ? route.query.token : undefined
 const initialTokenStandard = stash?.tokenStandard ?? saved?.tokenStandard ?? queryToken
 const amount = ref(stash?.amount ?? saved?.amount ?? '')
@@ -101,7 +104,7 @@ watch(
       token.value = list.find((t) => t.tokenStandard === standard) ?? null
       return
     }
-    token.value = list.find((t) => t.symbol === 'ZNN') ?? list[0] ?? null
+    token.value = list.find((t) => t.tokenStandard === ZNN_ZTS.toString()) ?? list[0] ?? null
     wantedStandard.value = token.value?.tokenStandard
   },
   { immediate: true }
@@ -149,6 +152,7 @@ const draft = computed<SendDraft | null>(() => {
     amount: formatAmount(p, t.decimals),
     recipient: recipient.value.trim(),
     from: from.value,
+    chainId: network.chainId.value,
   }
 })
 

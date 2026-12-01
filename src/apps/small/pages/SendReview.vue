@@ -8,8 +8,9 @@ import PageHeader from '../components/PageHeader.vue'
 import PlasmaNotice from '../components/PlasmaNotice.vue'
 import { trackSend } from '@/shared/lib/unresolved-send'
 import { formatAmount, parseAmount } from '@/shared/lib/amount'
-import { shortAddress, urlHost } from '@/shared/lib/format'
+import { networkLabel, shortAddress, urlHost } from '@/shared/lib/format'
 import { confirmRequest, senderChanged, sendDraft } from '@/shared/lib/send-draft'
+import { leaveAllowed } from '@/apps/small/routes'
 
 const router = useRouter()
 const wallet = useWallet()
@@ -28,11 +29,14 @@ trackSend(submitting, unknownOutcome)
 let sent = false
 
 // Leaving mid-send would let a second Confirm queue the same transfer again.
-onBeforeRouteLeave(() => !submitting.value || sent)
+onBeforeRouteLeave((to) => leaveAllowed(submitting.value && !sent, to))
 const error = ref<string | null>(null)
 
 // The draft was reviewed for another account than the active one.
 const senderMoved = computed(() => draft !== null && senderChanged(draft, active()))
+
+// The wallet moved to another chain after the draft was reviewed.
+const chainMoved = computed(() => draft !== null && draft.chainId !== network.chainId.value)
 
 const accountLabel = computed(
   () => wallet.activeWallet.value?.accounts.find((a) => a.address === active())?.label ?? 'Account'
@@ -126,6 +130,8 @@ async function confirm(): Promise<void> {
             {{ shortAddress(active()!) }}
           </span>
         </dd>
+        <dt class="text-ledger text-muted-foreground">Network</dt>
+        <dd>{{ networkLabel(draft.chainId) }}</dd>
         <dt class="text-ledger text-muted-foreground">Fee</dt>
         <dd>0</dd>
         <template v-if="remaining !== null">
@@ -138,6 +144,9 @@ async function confirm(): Promise<void> {
       <Alert v-if="senderMoved" variant="destructive" class="text-sm">
         The active account changed in another tab or window. Review this send from
         {{ accountLabel }} before confirming.
+      </Alert>
+      <Alert v-if="chainMoved" variant="destructive" class="text-sm">
+        The network changed after this send was reviewed. Review it again before confirming.
       </Alert>
       <Alert v-if="error" variant="destructive" class="text-sm">{{ error }}</Alert>
     </div>
@@ -152,7 +161,7 @@ async function confirm(): Promise<void> {
       >
         Check activity
       </Button>
-      <Button v-else :disabled="submitting || senderMoved" @click="confirm">
+      <Button v-else :disabled="submitting || senderMoved || chainMoved" @click="confirm">
         <template v-if="submitting"><Spinner /> Sending…</template>
         <template v-else>Confirm &amp; send</template>
       </Button>

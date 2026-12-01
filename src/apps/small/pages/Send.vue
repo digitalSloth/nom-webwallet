@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useAccount, useRecentRecipients, useWallet } from '@/core'
+import { ZNN_ZTS } from 'znn-typescript-sdk'
 import { Button, Input } from 'nom-ui'
 import { WalletIcon } from 'lucide-vue-next'
 import type { BalanceInfo } from '@/types'
@@ -10,7 +11,14 @@ import PlasmaNotice from '../components/PlasmaNotice.vue'
 import TokenPicker from '../components/TokenPicker.vue'
 import { formatAmount, isValidAddress, parseAmount } from '@/shared/lib/amount'
 import { shortAddress } from '@/shared/lib/format'
-import { keepSendForm, sendDraft, sendFormStash, takeSendFormStash } from '@/shared/lib/send-draft'
+import {
+  currentChainId,
+  draftFor,
+  keepSendForm,
+  sendDraft,
+  sendFormStash,
+  takeSendFormStash,
+} from '@/shared/lib/send-draft'
 
 const router = useRouter()
 const wallet = useWallet()
@@ -25,10 +33,12 @@ const accountLabel = computed(
 const tokens = computed(() => account.balances.value.filter((b) => BigInt(b.balance) > 0n))
 const token = ref<BalanceInfo | null>(null)
 // A stash from leaving for the plasma page wins over the draft; it is used once, for its own account.
+// The draft fills the form only for the account and chain it was reviewed for.
 const restored = takeSendFormStash(active())
-const initialTokenStandard = restored ? restored.tokenStandard : sendDraft.value?.tokenStandard
-const amount = ref(restored?.amount ?? sendDraft.value?.amount ?? '')
-const recipient = ref(restored?.recipient ?? sendDraft.value?.recipient ?? '')
+const saved = draftFor(active())
+const initialTokenStandard = restored ? restored.tokenStandard : saved?.tokenStandard
+const amount = ref(restored?.amount ?? saved?.amount ?? '')
+const recipient = ref(restored?.recipient ?? saved?.recipient ?? '')
 
 const route = useRoute()
 // The page remounts on an account switch, so the form belongs to this account.
@@ -66,7 +76,7 @@ watch(
     const standard = token.value?.tokenStandard ?? initialTokenStandard
     token.value =
       list.find((t) => t.tokenStandard === standard) ??
-      list.find((t) => t.symbol === 'ZNN') ??
+      list.find((t) => t.tokenStandard === ZNN_ZTS.toString()) ??
       list[0] ??
       null
   },
@@ -119,6 +129,7 @@ function review(): void {
     amount: formatAmount(parsed.value, token.value.decimals),
     recipient: recipient.value.trim(),
     from: address,
+    chainId: currentChainId(),
   }
   void router.push({ name: 'send-review' })
 }

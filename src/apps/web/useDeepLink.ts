@@ -23,13 +23,15 @@ const ARM_DELAY_MS = 750
 
 const LINK_KEYS = ['node', 'chainId', 'networkId'] as const
 
-// The dialog shows the node text as given, so it must read the way it
-// parses: no credentials (`host@evil`), and printable ASCII only, which
-// rules out lookalike hosts and bidi control characters.
+// The link text must read the way it parses: no credentials (`host@evil`),
+// and printable ASCII only, which rules out lookalike hosts and bidi control
+// characters. The text is checked as given, before parseNodeUrl reduces it
+// to its canonical form.
 function safeNode(text: string): string | null {
   const node = parseNodeUrl(text)
-  if (node === null || /[^\x21-\x7e]/.test(node)) return null
-  const url = new URL(node)
+  const given = text.trim()
+  if (node === null || /[^\x21-\x7e]/.test(given)) return null
+  const url = new URL(given)
   return url.username === '' && url.password === '' ? node : null
 }
 

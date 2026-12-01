@@ -457,6 +457,7 @@ describe('layout fallback guard', () => {
       amount: '1',
       recipient: 'z1a',
       from: 'z1b',
+      chainId: 1,
     }
 
     expect((await navigate('/send/review')).name).toBe('send-review')
@@ -470,6 +471,7 @@ describe('layout fallback guard', () => {
       amount: '1',
       recipient: 'z1a',
       from: 'z1b',
+      chainId: 1,
     }
     sendDraft.value = draft
 

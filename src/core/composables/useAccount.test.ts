@@ -268,6 +268,7 @@ describe('loadBalances token precision', () => {
         amount: '0.00000001',
         recipient: 'recipient-1',
         from: ADDRESS,
+        chainId: 1,
       },
       ADDRESS
     )

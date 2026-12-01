@@ -18,7 +18,7 @@ vi.mock('./storage/storage-service', () => ({
   },
 }))
 
-import { isBuiltInNode, readCustomNodes, writeCustomNodes } from './custom-nodes'
+import { canonicalNodeUrl, isBuiltInNode, readCustomNodes, writeCustomNodes } from './custom-nodes'
 
 const A = { url: 'wss://a', chainId: 3, networkId: 4 }
 const B = { url: 'wss://b', chainId: 5, networkId: 6 }
@@ -34,6 +34,27 @@ describe('isBuiltInNode', () => {
   it('matches the built-in URLs only', () => {
     expect(isBuiltInNode('wss://node.zenonhub.io:35998')).toBe(true)
     expect(isBuiltInNode('wss://a')).toBe(false)
+  })
+
+  it('matches a built-in URL written with a trailing slash', () => {
+    expect(isBuiltInNode('wss://node.zenonhub.io:35998/')).toBe(true)
+    expect(isBuiltInNode('wss://NODE.zenonhub.io:35998/')).toBe(true)
+  })
+
+  it('does not match a built-in host with a path', () => {
+    expect(isBuiltInNode('wss://node.zenonhub.io:35998/ws')).toBe(false)
+  })
+})
+
+describe('canonicalNodeUrl', () => {
+  it('reduces a URL with no path, query or fragment to its origin', () => {
+    expect(canonicalNodeUrl('wss://a.example:35998/')).toBe('wss://a.example:35998')
+    expect(canonicalNodeUrl('wss://a.example:35998')).toBe('wss://a.example:35998')
+  })
+
+  it('returns any other text unchanged', () => {
+    expect(canonicalNodeUrl('wss://a.example:35998/ws')).toBe('wss://a.example:35998/ws')
+    expect(canonicalNodeUrl('not a url')).toBe('not a url')
   })
 })
 

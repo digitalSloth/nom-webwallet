@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import {
   DEFAULT_NODE_URL,
   NODE_RETRY_MS,
@@ -14,6 +15,10 @@ const state = {
   walletChain: 1,
   // Chain id the frontier momentum reports, per node url.
   chains: {} as Record<string, number | Error>,
+  // A frontier read of this node url waits on the promise.
+  holds: {} as Partial<Record<string, Promise<void>>>,
+  // What ensureConfigLoaded applies, as the persisted node and chain.
+  persisted: null as { url: string; chainId: number } | null,
 }
 
 const store = vi.fn<(key: string, value: unknown) => Promise<void>>(async () => {})
@@ -23,7 +28,12 @@ const zenonService = {
   getNodeUrl: () => state.nodeUrl,
   getChainId: () => state.walletChain,
   getNetworkId: () => 1,
-  ensureConfigLoaded: async () => {},
+  ensureConfigLoaded: async () => {
+    if (state.persisted) {
+      state.nodeUrl = state.persisted.url
+      state.walletChain = state.persisted.chainId
+    }
+  },
   changeNode: vi.fn(async (url: string) => {
     if (gate) await gate
     state.nodeUrl = url
@@ -31,7 +41,9 @@ const zenonService = {
   getZenon: () => ({
     ledger: {
       getFrontierMomentum: async () => {
-        const chain = state.chains[state.nodeUrl] ?? 1
+        const url = state.nodeUrl
+        if (state.holds[url]) await state.holds[url]
+        const chain = state.chains[url] ?? 1
         if (chain instanceof Error) throw chain
         return { height: 42, chainIdentifier: chain }
       },
@@ -66,6 +78,8 @@ beforeEach(async () => {
   state.nodeUrl = DEFAULT_NODE_URL
   state.walletChain = 1
   state.chains = {}
+  state.holds = {}
+  state.persisted = null
   gate = null
   mod = await import('./useNetwork')
   health = await import('../node-health')
@@ -171,6 +185,74 @@ describe('useNetwork selectNode', () => {
     expect(net.isConnected.value).toBe(true)
     expect(net.chainId.value).toBe(1)
     expect(store).not.toHaveBeenCalled()
+  })
+})
+
+describe('useNetwork selectNode ordering', () => {
+  it('changes the node and connection state only after the chain config is applied', async () => {
+    state.chains[OTHER_NODE] = 3
+    const net = mod.useNetwork()
+    const order: string[] = []
+    updateNetworkConfig.mockImplementationOnce(() => order.push('config'))
+    watch(net.currentNode, (url) => order.push(`node ${url}`), { flush: 'sync' })
+    watch(net.isConnected, (on) => order.push(`connected ${on}`), { flush: 'sync' })
+    watch(net.chainId, (id) => order.push(`chain ${id}`), { flush: 'sync' })
+
+    await net.selectNode(entry(OTHER_NODE, 3))
+
+    expect(order).toEqual(['config', `node ${OTHER_NODE}`, 'chain 3', 'connected true'])
+  })
+
+  it('leaves the node and connection state alone when the chain check fails', async () => {
+    state.chains[OTHER_NODE] = 3
+    const net = mod.useNetwork()
+    await net.checkConnection()
+    const seen: string[] = []
+    watch(net.currentNode, (url) => seen.push(url), { flush: 'sync' })
+
+    await net.selectNode(entry(OTHER_NODE, 1)).catch(() => {})
+
+    expect(seen).toEqual([])
+  })
+})
+
+describe('useNetwork initialize', () => {
+  const SAVED = 'wss://saved.example:35998'
+
+  it('shows the saved node and chain while the first connection check runs', async () => {
+    state.persisted = { url: SAVED, chainId: 3 }
+    let open: () => void = () => {}
+    state.holds[SAVED] = new Promise<void>((resolve) => (open = resolve))
+    const net = mod.useNetwork()
+
+    const init = net.initialize()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(net.currentNode.value).toBe(SAVED)
+    expect(net.chainId.value).toBe(3)
+    open()
+    await init
+  })
+
+  it('rolls a failed node switch during boot back to the saved node', async () => {
+    state.persisted = { url: SAVED, chainId: 3 }
+    state.chains[SAVED] = 3
+    state.chains[OTHER_NODE] = 1
+    let open: () => void = () => {}
+    state.holds[SAVED] = new Promise<void>((resolve) => (open = resolve))
+    const net = mod.useNetwork()
+
+    const init = net.initialize()
+    await vi.advanceTimersByTimeAsync(0)
+    const change = net.selectNode(entry(OTHER_NODE, 3)).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(0)
+    open()
+
+    expect(await change).toBeInstanceOf(mod.NodeChainMismatchError)
+    await init
+    expect(zenonService.changeNode).toHaveBeenLastCalledWith(SAVED)
+    expect(net.currentNode.value).toBe(SAVED)
+    expect(net.chainId.value).toBe(3)
   })
 })
 

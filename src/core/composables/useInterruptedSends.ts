@@ -10,6 +10,10 @@ import { trackPublished } from './useTxTracker'
 // Interrupted sends waiting for the user, oldest first.
 const pending = shallowRef<InterruptedRecord[]>([])
 
+// Records this document dismissed or claimed. A check that listed records
+// before the user acted would otherwise bring them back.
+const settled = new Set<string>()
+
 // Where interrupted records are read from. Each app sets it once at startup.
 let source: InterruptedSource = {
   list: () => Promise.resolve([]),
@@ -30,21 +34,30 @@ export function useInterruptedSends(): {
   dismiss(id: string): Promise<void>
   /** Takes a record for a retry: true only for the one caller that deletes it. */
   claim(record: SendRecord): Promise<boolean>
-  retryTarget(record: SendRecord, activeAddress: string | null): 'send-review' | 'receive' | null
+  retryTarget(
+    record: SendRecord,
+    activeAddress: string | null,
+    chainId: number
+  ): 'send-review' | 'receive' | null
 } {
   async function dismiss(id: string): Promise<void> {
+    settled.add(id)
     pending.value = pending.value.filter((record) => record.id !== id)
     await source.remove(id)
   }
 
   async function claim(record: SendRecord): Promise<boolean> {
+    settled.add(record.id)
     pending.value = pending.value.filter((r) => r.id !== record.id)
     return source.take(record.id, record.stage)
   }
 
+  // A send is retried only on the chain it was signed for, so a record
+  // without a chain ID is never retried as a send.
   function retryTarget(
     record: SendRecord,
-    activeAddress: string | null
+    activeAddress: string | null,
+    chainId: number
   ): 'send-review' | 'receive' | null {
     const { context } = record
     if (
@@ -61,7 +74,7 @@ export function useInterruptedSends(): {
       context.symbol !== undefined &&
       context.tokenStandard !== undefined &&
       context.recipient !== undefined
-    return complete ? 'send-review' : null
+    return complete && context.chainId === chainId ? 'send-review' : null
   }
 
   return { current: computed(() => pending.value[0] ?? null), dismiss, claim, retryTarget }
@@ -76,10 +89,11 @@ export async function checkInterrupted(
   router: Router,
   options: { popupStart: boolean }
 ): Promise<void> {
-  const records = await source.list(Date.now(), {
+  const listed = await source.list(Date.now(), {
     popupStart: options.popupStart,
     keep: new Set(pending.value.map((record) => record.id)),
   })
+  const records = listed.filter((record) => !settled.has(record.id))
 
   const unresolved: InterruptedRecord[] = []
   for (const record of records) {

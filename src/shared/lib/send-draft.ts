@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type { RouteRecordNameGeneric } from 'vue-router'
-import type { TxMeta } from '@/core/send-recorder'
+import type { RecordedSendContext } from '@/core/send-record'
+import { ZenonService } from '@/core/zenon-service'
 import { parseAmount } from './amount'
 
 export interface SendDraft {
@@ -13,10 +14,26 @@ export interface SendDraft {
   recipient: string
   /** The account the draft was reviewed for. */
   from: string
+  /** The chain the draft was reviewed on. */
+  chainId: number
 }
 
 /** The send being composed, shared by Send and Review. */
 export const sendDraft = ref<SendDraft | null>(null)
+
+/** The chain the wallet signs blocks for right now. */
+export function currentChainId(): number {
+  return ZenonService.getInstance().getChainId()
+}
+
+/** The shared draft when it was reviewed for `activeAddress` on the current chain, else null. */
+export function draftFor(activeAddress: string | null): SendDraft | null {
+  const draft = sendDraft.value
+  if (!draft || senderChanged(draft, activeAddress) || draft.chainId !== currentChainId()) {
+    return null
+  }
+  return draft
+}
 
 /** Raw Send form fields kept while the user visits another screen and returns. */
 export interface SendFormStash {
@@ -57,14 +74,16 @@ export function senderChanged(
 }
 
 /**
- * The only source of a Confirm's publish arguments: null for no draft or a
- * draft reviewed for another account than the active one.
+ * The only source of a Confirm's publish arguments: null for no draft, a
+ * draft reviewed for another account than the active one, or a draft
+ * reviewed on another chain than the current one.
  */
 export function confirmRequest(
   draft: SendDraft | null,
   activeAddress: string | null
 ): SendRequest | null {
   if (!draft || senderChanged(draft, activeAddress)) return null
+  if (draft.chainId !== currentChainId()) return null
   return sendRequest(draft)
 }
 
@@ -73,7 +92,7 @@ export interface SendRequest {
   recipient: string
   tokenStandard: string
   amount: bigint
-  context: TxMeta
+  context: Omit<RecordedSendContext, 'from'>
 }
 
 /** Exactly what Confirm publishes for `draft`; null when `draft.amount` does not parse at `draft.decimals`. */
@@ -94,6 +113,7 @@ export function sendRequest(draft: SendDraft): SendRequest | null {
       symbol: draft.symbol,
       tokenStandard: draft.tokenStandard,
       recipient: draft.recipient,
+      chainId: draft.chainId,
     },
   }
 }

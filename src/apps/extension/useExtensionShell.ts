@@ -11,6 +11,7 @@ import {
   useWallet,
 } from '@/core'
 import { lockedRouteFor } from '@/apps/small/routes'
+import { clearSetupDraftOnLock } from '@/shared/lib/create-draft'
 import { provideExtensionHost } from './small-host'
 import { surface } from './surface'
 
@@ -107,6 +108,8 @@ export function useExtensionShell(): { wallet: ReturnType<typeof useWallet> } {
       if (locked) void router.replace(locked)
     }
   )
+
+  clearSetupDraftOnLock(() => wallet.unlockedWallets.value)
 
   watch(
     () => wallet.hasWallets.value,

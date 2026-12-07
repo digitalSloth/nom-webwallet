@@ -482,6 +482,24 @@ describe('useDeepLink', () => {
     expect(link.armed.value).toBe(false)
   })
 
+  it('arms Retry after the first load fails and loads again before Connect', async () => {
+    network.loadConfig.mockRejectedValueOnce(new Error('read'))
+    const link = await setup({ chainId: '3' })
+
+    expect(link.failure.value).toBe("Couldn't load your network settings.")
+    expect(link.armed.value).toBe(true)
+    await link.confirm()
+    expect(network.selectNode).not.toHaveBeenCalled()
+    expect(network.loadConfig).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(link.failure.value).toBeNull()
+    expect(link.armed.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(750)
+    await link.confirm()
+    expect(network.selectNode).toHaveBeenCalledTimes(1)
+  })
+
   it('writes nothing when loadConfig fails', async () => {
     const link = await setup({ chainId: '3' })
     network.loadConfig.mockRejectedValue(new Error('read'))

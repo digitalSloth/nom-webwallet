@@ -242,6 +242,7 @@ describe('burn: what Review shows is what the node receives', () => {
     chain.isBurnable = true
     const { state } = await dialog('burn')
     state.amount.value = '3.5'
+    state.setBurnConfirmed(true)
     const reviewed = must(state.burnCheck.value?.params)
 
     await state.submit()
@@ -274,6 +275,7 @@ describe('burn: what Review shows is what the node receives', () => {
     expect(node.prepareBlock).not.toHaveBeenCalled()
 
     state.amount.value = formatAmount(balance, 18)
+    state.setBurnConfirmed(true)
     await state.submit()
     expect(published().amount).toBe(balance)
   })
@@ -282,6 +284,7 @@ describe('burn: what Review shows is what the node receives', () => {
     chain = { ...chain, owner: OUTSIDE, isBurnable: true }
     const { state } = await dialog('burn')
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(node.publishRawTransaction).toHaveBeenCalledTimes(1)
@@ -291,6 +294,7 @@ describe('burn: what Review shows is what the node receives', () => {
     chain = { ...chain, owner: OUTSIDE, isBurnable: false }
     const { state } = await dialog('burn')
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(node.prepareBlock).not.toHaveBeenCalled()
@@ -380,6 +384,7 @@ describe('fresh read before send', () => {
     chain = { ...chain, owner: OUTSIDE, isBurnable: true }
     const { state } = await dialog('burn')
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     chain.isBurnable = false
     await state.submit()
 
@@ -421,6 +426,7 @@ describe('timeout', () => {
     chain.isBurnable = true
     const { state } = await dialog('burn')
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     vi.useFakeTimers()
     node.prepareBlock.mockImplementation(() => new Promise(() => undefined))
 

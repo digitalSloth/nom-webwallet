@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PlasmaBotError } from '@/core/plasma-bot-service'
 import type { PlasmaBotStats, PlasmaBotTierKey } from '@/core/plasma-bot-service'
 import {
+  BOT_POLL_LIMIT,
+  BOT_POLL_MS,
   canCancelFusion,
   fusedAtHeight,
   lowestAvailableTier,
   parseFuseAmount,
   plasmaBotErrorText,
   plasmaPercent,
+  waitForPlasma,
 } from './plasma'
 
 const GENERIC = 'Failed to get plasma from plazma.bot. Please try again.'
@@ -145,5 +148,40 @@ describe('plasmaBotErrorText', () => {
 describe('fusedAtHeight', () => {
   it('is the expiration height minus the revoke window', () => {
     expect(fusedAtHeight({ expirationHeight: 13_404_820 })).toBe(13_401_220)
+  })
+})
+
+describe('waitForPlasma', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('resolves arrived on the first read above the start', async () => {
+    vi.useFakeTimers()
+    const read = vi.fn().mockResolvedValueOnce(10).mockResolvedValueOnce(11)
+    const done = waitForPlasma(10, read, () => true)
+    await vi.advanceTimersByTimeAsync(BOT_POLL_MS * 2)
+    await expect(done).resolves.toBe('arrived')
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('resolves stopped without a read once alive turns false', async () => {
+    vi.useFakeTimers()
+    const read = vi.fn(async () => 0)
+    let alive = true
+    const done = waitForPlasma(0, read, () => alive)
+    alive = false
+    await vi.advanceTimersByTimeAsync(BOT_POLL_MS)
+    await expect(done).resolves.toBe('stopped')
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('resolves late after BOT_POLL_LIMIT reads with no rise', async () => {
+    vi.useFakeTimers()
+    const read = vi.fn(async () => 5)
+    const done = waitForPlasma(5, read, () => true)
+    await vi.advanceTimersByTimeAsync(BOT_POLL_MS * (BOT_POLL_LIMIT + 5))
+    await expect(done).resolves.toBe('late')
+    expect(read).toHaveBeenCalledTimes(BOT_POLL_LIMIT)
   })
 })

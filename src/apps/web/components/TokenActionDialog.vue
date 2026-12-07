@@ -63,6 +63,7 @@ const {
   owner,
   confirmedOwner,
   mintOffConfirmed,
+  burnConfirmed,
   mintCheck,
   burnCheck,
   updateCheck,
@@ -73,6 +74,11 @@ const {
 } = action
 
 onBeforeRouteLeave(() => !action.submitting.value)
+
+function onSubmit(): void {
+  if (network.nodeDown.value) return
+  void action.submit()
+}
 
 function onOpenChange(open: boolean): void {
   if (!open && !submitting.value) emit('close')
@@ -115,7 +121,7 @@ function setOwnerChecked(on: boolean): void {
 <template>
   <Dialog :open="true" @update:open="onOpenChange">
     <DialogContent :class="[SHEET_DIALOG, 'overflow-y-auto']">
-      <form class="grid gap-[18px]" @submit.prevent="action.submit">
+      <form class="grid gap-[18px]" @submit.prevent="onSubmit">
         <DialogHeader>
           <div class="flex items-center gap-3">
             <TokenIcon :symbol="facts ? facts.symbol : '?'" class="size-8" />
@@ -246,6 +252,17 @@ function setOwnerChecked(on: boolean): void {
                   The max supply drops by the same amount.</template
                 >
               </p>
+              <label
+                v-if="burnCheck.params"
+                class="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug"
+              >
+                <Checkbox
+                  :model-value="burnConfirmed"
+                  class="mt-0.5"
+                  @update:model-value="action.setBurnConfirmed($event === true)"
+                />
+                <span>I understand these tokens are destroyed for good.</span>
+              </label>
             </template>
 
             <template v-if="mode === 'manage' && updateCheck">

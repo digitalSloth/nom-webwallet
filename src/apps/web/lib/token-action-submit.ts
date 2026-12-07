@@ -54,6 +54,8 @@ export function useTokenAction(deps: TokenActionDeps) {
   const burnable = ref(false)
   const confirmedOwner: Ref<string | null> = ref(null)
   const mintOffConfirmed = ref(false)
+  // The burn amount the user confirmed; editing the amount unconfirms it.
+  const confirmedBurn: Ref<bigint | null> = ref(null)
   const submitting = ref(false)
   const actionError = ref<{ message: string; timeout: boolean } | null>(null)
   const timedOut = ref(false)
@@ -95,9 +97,13 @@ export function useTokenAction(deps: TokenActionDeps) {
         )
       : null
   )
+  const burnConfirmed = computed(() => {
+    const p = burnCheck.value?.params
+    return p != null && confirmedBurn.value === p.amount
+  })
   const canSubmit = computed(() => {
     if (deps.mode === 'mint') return mintCheck.value?.params != null
-    if (deps.mode === 'burn') return burnCheck.value?.params != null
+    if (deps.mode === 'burn') return burnConfirmed.value
     return updateCheck.value?.ready === true
   })
 
@@ -147,8 +153,14 @@ export function useTokenAction(deps: TokenActionDeps) {
     zts.value = next
     facts.value = null
     amount.value = ''
+    confirmedBurn.value = null
     actionError.value = null
     void load()
+  }
+
+  function setBurnConfirmed(on: boolean): void {
+    const p = burnCheck.value?.params
+    confirmedBurn.value = on && p ? p.amount : null
   }
 
   function setMintable(value: boolean): void {
@@ -213,6 +225,7 @@ export function useTokenAction(deps: TokenActionDeps) {
     burnable,
     confirmedOwner,
     mintOffConfirmed,
+    burnConfirmed,
     mintCheck,
     burnCheck,
     updateCheck,
@@ -225,6 +238,7 @@ export function useTokenAction(deps: TokenActionDeps) {
     select,
     load,
     setMintable,
+    setBurnConfirmed,
     submit,
   }
 }

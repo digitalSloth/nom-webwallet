@@ -1,4 +1,12 @@
-import { inject, onBeforeUnmount, onMounted, provide, watch, type InjectionKey } from 'vue'
+import {
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  onScopeDispose,
+  provide,
+  watch,
+  type InjectionKey,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTheme, useToast } from 'nom-ui'
 import {
@@ -15,6 +23,7 @@ import { WALLETCONNECT_ENABLED } from '@/config'
 import { usePhoneLayout } from './breakpoint'
 import { fallbackFor } from './layout-fallback'
 import { layoutHeld } from './layout-hold'
+import { clearSetupDraftOnLock } from '@/shared/lib/create-draft'
 import { manageRouteMustLeave } from '@/shared/lib/manage-wallet'
 import { provideWebHost } from './small-host'
 
@@ -78,8 +87,17 @@ export function useWebShell(): WebShell {
     { deep: true }
   )
 
+  clearSetupDraftOnLock(() => wallet.unlockedWallets.value)
+
   const stopAutoReceive = startAutoReceive({ wallet, account, network })
   onBeforeUnmount(stopAutoReceive)
+
+  let disposed = false
+  let stopChecks: (() => void) | null = null
+  onScopeDispose(() => {
+    disposed = true
+    stopChecks?.()
+  })
 
   // Every stage after publish can change balances, e.g. a reward payout once its
   // contract call executes. The root lives as long as the page, so the
@@ -104,7 +122,7 @@ export function useWebShell(): WebShell {
       }
     }
 
-    startInterruptedChecks(router, { popupStart: false })
+    if (!disposed) stopChecks = startInterruptedChecks(router, { popupStart: false })
 
     // Starting WalletConnect on load lets a request arrive without the
     // Connected apps page being open.

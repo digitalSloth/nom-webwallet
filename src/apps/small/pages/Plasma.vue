@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { QSR_ZTS } from 'znn-typescript-sdk'
 import type { FusionEntry } from 'znn-typescript-sdk'
 import { useAccount, useNetwork, usePlasma, usePlasmaBot, useWallet } from '@/core'
@@ -28,10 +28,10 @@ import {
   parseFuseAmount,
   plasmaBotErrorText,
   plasmaPercent,
+  waitForPlasma,
 } from '@/shared/lib/plasma'
 import { injectSmallHost } from '@/apps/small/host'
-
-const BOT_POLL_MS = 2_000
+import { leaveAllowed } from '@/apps/small/routes'
 
 const router = useRouter()
 const wallet = useWallet()
@@ -53,6 +53,9 @@ const submitting = ref(false)
 onBeforeUnmount(() => {
   alive = false
 })
+// Set once a send is out, so the page can open its tracker while busy.
+let sent = false
+onBeforeRouteLeave((to) => leaveAllowed(submitting.value && !sent, to))
 
 onMounted(() => {
   const address = active()
@@ -104,6 +107,7 @@ const waiting = ref(false)
 const place = host.placeLabel
 const botError = ref<string | null>(null)
 const botArrived = ref(false)
+const botLate = ref(false)
 
 const statusLine = computed<{ text: string; warning: boolean } | null>(() => {
   switch (plasmaBot.statsStatus.value) {
@@ -123,15 +127,12 @@ const statusLine = computed<{ text: string; warning: boolean } | null>(() => {
   }
 })
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 async function requestBot(): Promise<void> {
   const address = active()
   if (!address || tier.value === null) return
   botError.value = null
   botArrived.value = false
+  botLate.value = false
   const start = account.currentPlasma.value
   try {
     await plasmaBot.fuse(address, tier.value)
@@ -141,15 +142,16 @@ async function requestBot(): Promise<void> {
   }
   waiting.value = true
   try {
-    while (alive) {
-      await delay(BOT_POLL_MS)
-      if (!alive) return
-      await account.loadPlasmaInfo()
-      if (account.currentPlasma.value > start) {
-        botArrived.value = true
-        return
-      }
-    }
+    const outcome = await waitForPlasma(
+      start,
+      async () => {
+        await account.loadPlasmaInfo()
+        return account.currentPlasma.value
+      },
+      () => alive
+    )
+    botArrived.value = outcome === 'arrived'
+    botLate.value = outcome === 'late'
   } finally {
     waiting.value = false
   }
@@ -193,6 +195,7 @@ async function fuseQsr(): Promise<void> {
   const address = active()
   const target = beneficiary.value
   if (raw === null || !beneficiaryValid.value || !activeWallet || !address || !target) return
+  wallet.refreshLockState()
   if (!wallet.isActiveWalletUnlocked.value) {
     host.requestUnlock()
     return
@@ -210,7 +213,8 @@ async function fuseQsr(): Promise<void> {
       symbol: 'QSR',
       tokenStandard: QSR_ZTS.toString(),
     })
-    await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    sent = true
+    if (alive) await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
   } catch (err) {
     fuseError.value = err instanceof Error ? err.message : 'Failed to fuse QSR'
     // After a timeout the fusion may still publish, so Fuse cannot be repeated from here.
@@ -227,11 +231,12 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
   const activeWallet = wallet.activeWallet.value
   const address = active()
   if (!activeWallet || !address) return
+  wallet.refreshLockState()
   if (!wallet.isActiveWalletUnlocked.value) {
     host.requestUnlock()
     return
   }
-  if (submitting.value || fusionsFor.value !== address) return
+  if (submitting.value || unknownOutcome.value || fusionsFor.value !== address) return
   cancelError.value = null
   submitting.value = true
   try {
@@ -240,9 +245,13 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
       title: 'Plasma · Cancel fusion',
       progress: 'Cancelling fusion',
     })
-    await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    sent = true
+    if (alive) await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
   } catch (err) {
     cancelError.value = err instanceof Error ? err.message : 'Failed to cancel fusion'
+    // After a timeout the cancel may still publish, so it cannot be
+    // repeated from here.
+    if (cancelError.value === SEND_TIMEOUT_MESSAGE) unknownOutcome.value = true
   } finally {
     submitting.value = false
   }
@@ -331,6 +340,9 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
             Sent to {{ accountLabel }}. It arrives within a few momentums.
           </p>
           <p v-if="botArrived" class="text-sm text-success">Plasma arrived.</p>
+          <p v-if="botLate" class="text-sm text-muted-foreground">
+            Plasma hasn't arrived yet. Open this page again in a few minutes to check.
+          </p>
           <Alert v-if="botError" variant="destructive" class="text-sm">{{ botError }}</Alert>
         </TabsContent>
 
@@ -435,7 +447,7 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
               v-if="canCancelFusion(entry, network.currentMomentum.value)"
               variant="outline"
               size="sm"
-              :disabled="busy"
+              :disabled="busy || unknownOutcome"
               @click="cancelFusion(entry)"
             >
               {{

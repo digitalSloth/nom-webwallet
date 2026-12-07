@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { QSR_ZTS } from 'znn-typescript-sdk'
 import type { FusionEntry } from 'znn-typescript-sdk'
 import { useAccount, useNetwork, usePlasma, usePlasmaBot, useWallet } from '@/core'
@@ -10,6 +10,7 @@ import { Address, Alert, Amount, Badge, Button, Input, Spinner } from 'nom-ui'
 import { WalletIcon, ZapIcon } from 'lucide-vue-next'
 import { trackSend } from '@/shared/lib/unresolved-send'
 import { formatAmount, isValidAddress } from '@/shared/lib/amount'
+import { isPending, runPending } from '@/shared/lib/pending-calls'
 import {
   canCancelFusion,
   fusedAtHeight,
@@ -17,9 +18,8 @@ import {
   parseFuseAmount,
   plasmaBotErrorText,
   plasmaPercent,
+  waitForPlasma,
 } from '@/shared/lib/plasma'
-
-const BOT_POLL_MS = 2_000
 
 const router = useRouter()
 const wallet = useWallet()
@@ -40,6 +40,14 @@ const submitting = ref(false)
 onBeforeUnmount(() => {
   alive = false
 })
+// Set once a send is out, so the page can open its tracker while busy.
+let sent = false
+onBeforeRouteLeave(() => !submitting.value || sent)
+
+// WebLayout keys the page by the active account, so these keys name
+// this page's account.
+const fuseKey = `plasma-fuse:${active()}`
+const cancelKey = (id: FusionEntry['id']) => `plasma-cancel:${active()}:${id.toString()}`
 
 onMounted(() => {
   const address = active()
@@ -89,6 +97,7 @@ const tier = computed(() => lowestAvailableTier(plasmaBot.stats.value, plasmaBot
 const waiting = ref(false)
 const botError = ref<string | null>(null)
 const botArrived = ref(false)
+const botLate = ref(false)
 
 const statusLine = computed<{ text: string; warning: boolean } | null>(() => {
   switch (plasmaBot.statsStatus.value) {
@@ -108,15 +117,12 @@ const statusLine = computed<{ text: string; warning: boolean } | null>(() => {
   }
 })
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 async function requestBot(): Promise<void> {
   const address = active()
   if (!address || tier.value === null) return
   botError.value = null
   botArrived.value = false
+  botLate.value = false
   const start = account.currentPlasma.value
   try {
     await plasmaBot.fuse(address, tier.value)
@@ -126,15 +132,16 @@ async function requestBot(): Promise<void> {
   }
   waiting.value = true
   try {
-    while (alive) {
-      await delay(BOT_POLL_MS)
-      if (!alive) return
-      await account.loadPlasmaInfo()
-      if (account.currentPlasma.value > start) {
-        botArrived.value = true
-        return
-      }
-    }
+    const outcome = await waitForPlasma(
+      start,
+      async () => {
+        await account.loadPlasmaInfo()
+        return account.currentPlasma.value
+      },
+      () => alive
+    )
+    botArrived.value = outcome === 'arrived'
+    botLate.value = outcome === 'late'
   } finally {
     waiting.value = false
   }
@@ -170,16 +177,21 @@ async function fuseQsr(): Promise<void> {
   fuseError.value = null
   submitting.value = true
   try {
-    const block = await plasma.fuseQsr(activeWallet, address, beneficiary.value, raw, {
-      kind: 'contract',
-      title: 'Plasma · Fuse',
-      progress: `Fusing ${formatAmount(raw, 8)} QSR`,
-      amount: raw.toString(),
-      decimals: 8,
-      symbol: 'QSR',
-      tokenStandard: QSR_ZTS.toString(),
-    })
-    await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    const block = await runPending(`plasma-fuse:${address}`, () =>
+      plasma.fuseQsr(activeWallet, address, beneficiary.value, raw, {
+        kind: 'contract',
+        title: 'Plasma · Fuse',
+        progress: `Fusing ${formatAmount(raw, 8)} QSR`,
+        amount: raw.toString(),
+        decimals: 8,
+        symbol: 'QSR',
+        tokenStandard: QSR_ZTS.toString(),
+      })
+    )
+    if (block && alive) {
+      sent = true
+      await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    }
   } catch (err) {
     fuseError.value = err instanceof Error ? err.message : 'Failed to fuse QSR'
     // After a timeout the fusion may still publish, so Fuse cannot be repeated from here.
@@ -199,18 +211,26 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
   const activeWallet = wallet.activeWallet.value
   const address = active()
   if (!activeWallet || !address) return
-  if (submitting.value || fusionsFor.value !== address) return
+  if (submitting.value || unknownOutcome.value || fusionsFor.value !== address) return
   cancelError.value = null
   submitting.value = true
   try {
-    const block = await plasma.cancelFusion(activeWallet, address, entry.id.toString(), {
-      kind: 'contract',
-      title: 'Plasma · Cancel fusion',
-      progress: 'Cancelling fusion',
-    })
-    await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    const block = await runPending(`plasma-cancel:${address}:${entry.id.toString()}`, () =>
+      plasma.cancelFusion(activeWallet, address, entry.id.toString(), {
+        kind: 'contract',
+        title: 'Plasma · Cancel fusion',
+        progress: 'Cancelling fusion',
+      })
+    )
+    if (block && alive) {
+      sent = true
+      await router.replace({ name: 'tx', params: { hash: block.hash.toString() } })
+    }
   } catch (err) {
     cancelError.value = err instanceof Error ? err.message : 'Failed to cancel fusion'
+    // After a timeout the cancel may still publish, so it cannot be
+    // repeated from here.
+    if (cancelError.value === SEND_TIMEOUT_MESSAGE) unknownOutcome.value = true
   } finally {
     submitting.value = false
   }
@@ -312,6 +332,9 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
             <template v-else><ZapIcon /> Get free plasma</template>
           </Button>
           <p v-if="botArrived" class="text-sm text-success">Plasma arrived.</p>
+          <p v-if="botLate" class="text-sm text-muted-foreground">
+            Plasma hasn't arrived yet. Open this page again in a few minutes to check.
+          </p>
           <Alert v-if="botError" variant="destructive" class="text-sm">{{ botError }}</Alert>
         </section>
 
@@ -364,7 +387,7 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
             v-else
             class="w-full"
             size="lg"
-            :disabled="fuse.raw === null || !beneficiaryValid || busy"
+            :disabled="fuse.raw === null || !beneficiaryValid || busy || isPending(fuseKey)"
             @click="fuseQsr"
           >
             <template v-if="plasma.isFusing.value"><Spinner /> Fusing…</template>
@@ -417,7 +440,7 @@ async function cancelFusion(entry: FusionEntry): Promise<void> {
                     v-if="canCancelFusion(entry, network.currentMomentum.value)"
                     variant="outline"
                     size="sm"
-                    :disabled="busy"
+                    :disabled="busy || unknownOutcome || isPending(cancelKey(entry.id))"
                     @click="cancelFusion(entry)"
                   >
                     {{

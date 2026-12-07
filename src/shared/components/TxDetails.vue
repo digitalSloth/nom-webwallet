@@ -5,7 +5,7 @@ import type { TrackedEntry } from '@/core'
 import { Address } from 'nom-ui'
 import TxTimeline from './TxTimeline.vue'
 import { formatAmount } from '../lib/amount'
-import { shortAddress } from '../lib/format'
+import { explorerBlockUrl, shortAddress } from '../lib/format'
 import { rejectedBanner, txKind, txProgress } from '../lib/tx-progress'
 
 const props = defineProps<{ entry: TrackedEntry }>()
@@ -80,7 +80,15 @@ const subline = computed(() => {
     <dl class="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
       <template v-if="entry.stage.kind !== 'rejected'">
         <dt class="text-ledger text-muted-foreground">Hash</dt>
-        <dd><Address :address="entry.tx.hash" :start="8" :end="6" copy /></dd>
+        <dd>
+          <Address
+            :address="entry.tx.hash"
+            :start="8"
+            :end="6"
+            copy
+            :href="explorerBlockUrl(entry.tx.hash)"
+          />
+        </dd>
       </template>
       <template v-if="meta?.recipient">
         <dt class="text-ledger text-muted-foreground">To</dt>

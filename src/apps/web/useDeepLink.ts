@@ -139,6 +139,8 @@ export function useDeepLink(options: { paused?: () => boolean } = {}): {
   const armed = ref(false)
   // true once the saved network settings and the node list have loaded for the current request
   const ready = ref(false)
+  // true when that load failed: the dialog shows Retry, which loads again
+  const loadFailed = ref(false)
   let loadToken = 0
   const currentEntry = (): NodeEntry => ({
     url: network.currentNode.value,
@@ -150,7 +152,8 @@ export function useDeepLink(options: { paused?: () => boolean } = {}): {
   )
 
   let armTimer: ReturnType<typeof setTimeout> | undefined
-  const visibleRequest = () => (options.paused?.() || !ready.value ? null : request.value)
+  const visibleRequest = () =>
+    options.paused?.() || !(ready.value || loadFailed.value) ? null : request.value
   function arm(): void {
     clearTimeout(armTimer)
     armed.value = false
@@ -187,25 +190,37 @@ export function useDeepLink(options: { paused?: () => boolean } = {}): {
 
       if (parsed === 'invalid' || isConnecting.value) return
       request.value = parsed
-      failure.value = null
-      // The preview resolves against the saved network settings and the node list.
-      ready.value = false
-      const token = ++loadToken
-      Promise.all([network.loadConfig(), nodes.load()]).then(
-        () => {
-          if (token === loadToken) ready.value = true
-        },
-        () => {
-          if (token === loadToken) failure.value = "Couldn't load your network settings."
-        }
-      )
+      loadForRequest()
     },
     { immediate: true }
   )
 
+  // The preview resolves against the saved network settings and the
+  // node list.
+  function loadForRequest(): void {
+    failure.value = null
+    ready.value = false
+    loadFailed.value = false
+    const token = ++loadToken
+    Promise.all([network.loadConfig(), nodes.load()]).then(
+      () => {
+        if (token === loadToken) ready.value = true
+      },
+      () => {
+        if (token !== loadToken) return
+        failure.value = "Couldn't load your network settings."
+        loadFailed.value = true
+      }
+    )
+  }
+
   async function confirm(): Promise<void> {
     const pending = request.value
     if (!pending || isConnecting.value || !armed.value) return
+    if (!ready.value) {
+      loadForRequest()
+      return
+    }
 
     const shown = preview.value?.entry
     const shownNow = currentEntry()

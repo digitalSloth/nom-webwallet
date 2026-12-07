@@ -189,6 +189,7 @@ describe('load', () => {
     const { state } = setup('burn', { run: vi.fn(() => pending.promise) })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     const sending = state.submit()
     await flush()
     expect(state.submitting.value).toBe(true)
@@ -244,6 +245,24 @@ describe('submit guards', () => {
     state.amount.value = '1'
     await state.submit()
     expect(deps.run).not.toHaveBeenCalled()
+  })
+
+  it('never calls run for a burn without a confirmation of its amount', async () => {
+    const { deps, state } = setup('burn')
+    await flush()
+    state.amount.value = '1'
+    await state.submit()
+    expect(deps.run).not.toHaveBeenCalled()
+
+    state.setBurnConfirmed(true)
+    state.amount.value = '2'
+    expect(state.burnConfirmed.value).toBe(false)
+    await state.submit()
+    expect(deps.run).not.toHaveBeenCalled()
+
+    state.setBurnConfirmed(true)
+    state.select('zts1other')
+    expect(state.burnConfirmed.value).toBe(false)
   })
 
   it('never calls run for a Manage form that is unchanged or lacks a confirmation', async () => {
@@ -317,6 +336,7 @@ describe('what run receives', () => {
     const { deps, state, address, zts } = setup('burn')
     await flush()
     state.amount.value = '10'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     const facts = must(state.facts.value)
@@ -384,6 +404,7 @@ describe('result handling', () => {
     const { deps, state } = setup('burn')
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(deps.onSent).toHaveBeenCalledTimes(1)
@@ -396,6 +417,7 @@ describe('result handling', () => {
     const { deps, state, scope } = setup('burn', { run: vi.fn(() => pending.promise) })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     const sending = state.submit()
     await flush()
     scope.stop()
@@ -410,6 +432,7 @@ describe('result handling', () => {
     const { deps, state } = setup('burn', { run: vi.fn(() => pending.promise) })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     const first = state.submit()
     await flush()
     expect(state.busy.value).toBe(true)
@@ -428,6 +451,7 @@ describe('result handling', () => {
     })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(state.actionError.value).toEqual({ message: 'refused', timeout: false })
@@ -442,6 +466,7 @@ describe('result handling', () => {
     })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(state.actionError.value).toBeNull()
@@ -497,6 +522,7 @@ describe('timeout and pending', () => {
     })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(holder.key).toBe(`token-burn:${address}:${zts}`)
@@ -514,6 +540,7 @@ describe('timeout and pending', () => {
     })
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
     await state.submit()
     await state.submit()
@@ -529,6 +556,7 @@ describe('timeout and pending', () => {
     const { deps, state } = setup('burn')
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
 
     expect(state.pendingElsewhere.value).toBe(true)
     expect(state.busy.value).toBe(true)
@@ -544,6 +572,7 @@ describe('timeout and pending', () => {
     const { deps, state } = setup('burn')
     await flush()
     state.amount.value = '1'
+    state.setBurnConfirmed(true)
     await state.submit()
 
     expect(deps.run).toHaveBeenCalledTimes(1)

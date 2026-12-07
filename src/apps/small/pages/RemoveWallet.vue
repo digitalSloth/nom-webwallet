@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useWallet } from '@/core'
 import { Button, Checkbox } from 'nom-ui'
 import { Trash2Icon } from 'lucide-vue-next'
 import { canManage, WALLET_LOCKED_MESSAGE } from '@/shared/lib/manage-wallet'
 import PageHeader from '../components/PageHeader.vue'
+import { leaveAllowed } from '../routes'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +23,9 @@ const accountCount = computed(() => {
 const confirmed = ref(false)
 const error = ref<string | null>(null)
 const busy = ref(false)
+// Set once the wallet is removed, so the page can leave while busy.
+let removed = false
+onBeforeRouteLeave((to) => leaveAllowed(busy.value && !removed, to))
 
 const manageRoute = { name: 'manage-wallet', params: { address } }
 
@@ -35,6 +39,7 @@ async function remove(): Promise<void> {
   error.value = null
   try {
     await wallet.deleteWallet(address)
+    removed = true
     await router.replace({ name: wallet.hasWallets.value ? 'settings-wallets' : 'welcome' })
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not remove the wallet'

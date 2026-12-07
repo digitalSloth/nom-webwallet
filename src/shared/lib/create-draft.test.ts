@@ -1,3 +1,4 @@
+import { nextTick, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { KeyStore } from 'znn-typescript-sdk'
 
@@ -114,5 +115,25 @@ describe('create draft', () => {
     d.clearSetupDraft()
 
     expect(d.getSetupDraft()).toBeNull()
+  })
+
+  it('clearSetupDraftOnLock drops the draft when a wallet locks, not when one unlocks', async () => {
+    const unlocked = ref<string[]>(['z1a'])
+    const stop = d.clearSetupDraftOnLock(() => unlocked.value)
+    d.setCreatePassword('Main', 'pw')
+
+    unlocked.value = ['z1a', 'z1b']
+    await nextTick()
+    expect(d.getSetupDraft()).not.toBeNull()
+
+    unlocked.value = ['z1b']
+    await nextTick()
+    expect(d.getSetupDraft()).toBeNull()
+
+    stop()
+    d.setCreatePassword('Main', 'pw')
+    unlocked.value = []
+    await nextTick()
+    expect(d.getSetupDraft()).not.toBeNull()
   })
 })

@@ -255,7 +255,7 @@ async function confirm(): Promise<void> {
     </div>
 
     <div
-      v-else-if="!account.isLoading.value && tokens.length === 0"
+      v-else-if="!account.isLoading.value && tokens.length === 0 && !unknownOutcome"
       class="py-12 text-center text-sm text-muted-foreground"
     >
       No tokens available to send

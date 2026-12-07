@@ -15,6 +15,14 @@ const held = ref(false)
 const activeWallet = ref<{ baseAddress: string } | null>(null)
 const unlockedWallets = ref<string[]>([])
 const wallets = ref<{ baseAddress: string }[]>([])
+const mounted: (() => Promise<void>)[] = []
+
+vi.mock('vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue')>()),
+  onMounted: (hook: () => Promise<void>) => {
+    mounted.push(hook)
+  },
+}))
 
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
 vi.mock('nom-ui', () => ({
@@ -46,6 +54,7 @@ vi.mock('./layout-hold', () => ({ layoutHeld: held }))
 vi.mock('./small-host', () => ({ provideWebHost }))
 
 const { useWebShell } = await import('./useWebShell')
+const { startInterruptedChecks } = await import('@/core')
 
 let scope: EffectScope
 
@@ -182,5 +191,25 @@ describe('useWebShell manage page lock check', () => {
     unlockedWallets.value = []
     await Promise.resolve()
     expect(replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('useWebShell interrupted-send checks', () => {
+  it('stops the checks it started when the scope ends', async () => {
+    const stop = vi.fn()
+    vi.mocked(startInterruptedChecks).mockReturnValueOnce(stop)
+    await mounted[mounted.length - 1]()
+    expect(stop).not.toHaveBeenCalled()
+
+    scope.stop()
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('never starts the checks when the scope ended before the mount finished', async () => {
+    vi.mocked(startInterruptedChecks).mockClear()
+    const hook = mounted[mounted.length - 1]
+    scope.stop()
+    await hook()
+    expect(startInterruptedChecks).not.toHaveBeenCalled()
   })
 })

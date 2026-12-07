@@ -1,3 +1,4 @@
+import { watch } from 'vue'
 import { KeyStore } from 'znn-typescript-sdk'
 
 export type SetupDraft =
@@ -53,4 +54,16 @@ export function clearSetupDraftOutside(routeName: unknown): void {
   const flow =
     draft?.kind === 'create' ? CREATE_ROUTES : draft?.kind === 'import' ? IMPORT_ROUTES : []
   if (typeof routeName !== 'string' || !flow.includes(routeName)) draft = null
+}
+
+/**
+ * Clears the draft whenever a wallet locks, so a phrase or password
+ * typed before an auto-lock is not refilled afterwards. `unlocked`
+ * reads the unlocked wallet addresses; any address leaving it counts
+ * as a lock. Returns the stop function of the watcher.
+ */
+export function clearSetupDraftOnLock(unlocked: () => readonly string[]): () => void {
+  return watch(unlocked, (next, prev) => {
+    if (prev.some((address) => !next.includes(address))) draft = null
+  })
 }

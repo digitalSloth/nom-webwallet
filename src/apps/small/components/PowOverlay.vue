@@ -1,39 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { CheckIcon } from 'lucide-vue-next'
 import { isGeneratingPow, sendContext, sendPhase } from '@/core'
 import { injectSmallHost } from '@/apps/small/host'
 import { formatAmount } from '@/shared/lib/amount'
 import { shortAddress } from '@/shared/lib/format'
+import { usePowOverlay } from './pow-overlay'
 
-const shown = ref(false)
-const startedAt = ref(0)
-const now = ref(0)
-let timer: ReturnType<typeof setInterval> | undefined
-
-function stopTimer(): void {
-  if (timer !== undefined) clearInterval(timer)
-  timer = undefined
-}
-
-watch(isGeneratingPow, (generating) => {
-  if (!generating || sendPhase.value === null || shown.value) return
-  if (sendContext.value?.background) return
-  shown.value = true
-  startedAt.value = Date.now()
-  now.value = startedAt.value
-  timer = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
+const { shown, startedAt, now } = usePowOverlay({
+  generating: isGeneratingPow,
+  phase: sendPhase,
+  background: () => sendContext.value?.background === true,
 })
-
-watch(sendPhase, (phase) => {
-  if (phase !== null) return
-  shown.value = false
-  stopTimer()
-})
-
-onBeforeUnmount(stopTimer)
 
 const publishing = computed(() => sendPhase.value === 'publishing')
 const elapsed = computed(() => {

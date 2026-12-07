@@ -67,3 +67,26 @@ export function plasmaBotErrorText(err: unknown): string {
   }
   return 'Failed to get plasma from plazma.bot. Please try again.'
 }
+
+/** Time between plasma reads while waiting for plazma.bot's fusion. */
+export const BOT_POLL_MS = 2_000
+/** Reads before the wait gives up: two minutes at BOT_POLL_MS. */
+export const BOT_POLL_LIMIT = 60
+
+/**
+ * Reads plasma every BOT_POLL_MS until `read` returns more than `start`
+ * ('arrived'), `alive` turns false ('stopped'), or BOT_POLL_LIMIT reads
+ * pass without a rise ('late').
+ */
+export async function waitForPlasma(
+  start: number,
+  read: () => Promise<number>,
+  alive: () => boolean
+): Promise<'arrived' | 'stopped' | 'late'> {
+  for (let i = 0; i < BOT_POLL_LIMIT; i++) {
+    await new Promise((resolve) => setTimeout(resolve, BOT_POLL_MS))
+    if (!alive()) return 'stopped'
+    if ((await read()) > start) return 'arrived'
+  }
+  return 'late'
+}

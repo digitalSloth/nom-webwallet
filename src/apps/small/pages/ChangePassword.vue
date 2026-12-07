@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { usePasswordStrength, useWallet } from '@/core'
 import { Button, Input, useToast } from 'nom-ui'
 import { canManage, WALLET_LOCKED_MESSAGE } from '@/shared/lib/manage-wallet'
 import PageHeader from '../components/PageHeader.vue'
+import { leaveAllowed } from '../routes'
 import PasswordStrengthMeter from '@/shared/components/PasswordStrengthMeter.vue'
 
 const route = useRoute()
@@ -20,6 +21,9 @@ const next = ref('')
 const confirm = ref('')
 const error = ref<string | null>(null)
 const busy = ref(false)
+// Set once the password changed, so the page can leave while busy.
+let changed = false
+onBeforeRouteLeave((to) => leaveAllowed(busy.value && !changed, to))
 
 const strength = usePasswordStrength(next)
 const matches = computed(() => next.value === confirm.value)
@@ -47,6 +51,7 @@ async function submit(): Promise<void> {
     const currentPw = current.value
     const nextPw = next.value
     await wallet.changePassword(address, currentPw, nextPw)
+    changed = true
     toast.show('Password changed', 'success')
     await router.replace({ name: 'manage-wallet', params: { address } })
   } catch (err) {

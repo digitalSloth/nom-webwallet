@@ -49,9 +49,12 @@ function editAndRetry(): void {
     <div class="flex-1 overflow-y-auto p-4"><TxDetails :entry="entry" /></div>
 
     <footer class="flex flex-col gap-2 border-t px-4 py-3">
-      <Button v-if="rejected" variant="default" size="lg" class="w-full" @click="editAndRetry">
-        Edit and try again
-      </Button>
+      <template v-if="rejected">
+        <Button variant="default" size="lg" class="w-full" @click="editAndRetry">
+          Edit and try again
+        </Button>
+        <Button variant="outline" size="lg" class="w-full" @click="home">Back to wallet</Button>
+      </template>
       <Button
         v-else
         :variant="finished ? 'default' : 'outline'"

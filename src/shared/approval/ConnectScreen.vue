@@ -38,6 +38,9 @@ const network = useNetwork()
           Change
         </Button>
       </div>
+      <p class="text-xs text-muted-foreground">
+        The site sees this address only, not your other accounts.
+      </p>
     </div>
 
     <div class="space-y-2 text-[13px] leading-snug">
@@ -45,7 +48,7 @@ const network = useNetwork()
       <p class="flex gap-2">
         <CheckIcon class="mt-px size-4 shrink-0 text-success" aria-hidden="true" />
         <span>
-          See your address, chain ID <span class="font-mono">{{ approval.chainId }}</span> and node
+          See this address, chain ID <span class="font-mono">{{ approval.chainId }}</span> and node
           URL
         </span>
       </p>

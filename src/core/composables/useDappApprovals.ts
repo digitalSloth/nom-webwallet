@@ -15,7 +15,7 @@ import { InvalidParamsError } from '../message-guard'
 import { TransactionService } from '../transaction-service'
 import { readPersistedChainId } from '../zenon-service'
 import { adoptPersistedNetwork } from '../persisted-network'
-import { isGranted } from '../site-permissions'
+import { isAccountGranted } from '../site-permissions'
 import { STORAGE_KEY_WALLETS } from '@/config'
 import { useWallet } from './useWallet'
 import { runActivity } from './useActivity'
@@ -204,12 +204,13 @@ export function useDappApprovals(): {
         return null
       }
 
-      // Guard: grant. An in-page site revoked while its request waited gets
-      // no signature and no send.
+      // Guard: grant. An in-page site revoked while its request waited, or
+      // one never approved for the signing account, gets no signature and
+      // no send.
       if (
         approval.surface === 'inpage' &&
         approval.action.kind !== 'connect' &&
-        !(await isGranted(approval.origin))
+        !(await isAccountGranted(approval.origin, account.address))
       ) {
         await settle(approval.id, () => handlers.reject({ reason: 'notConnected' }))
         return null

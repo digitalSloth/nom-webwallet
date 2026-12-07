@@ -143,6 +143,13 @@ function endAll(): Promise<boolean> {
                     Connected {{ connectedOn(site.connectedAt) }} · used
                     {{ relativeTime(site.lastUsedAt) }}
                   </span>
+                  <span class="block truncate font-mono text-xs text-muted-foreground">
+                    {{
+                      site.accounts?.length
+                        ? site.accounts.map(shortAddress).join(', ')
+                        : 'No account shared'
+                    }}
+                  </span>
                 </span>
                 <Button
                   variant="outline"
@@ -177,9 +184,9 @@ function endAll(): Promise<boolean> {
             </li>
           </ul>
           <p class="text-xs text-muted-foreground">
-            Connected sites can read your address, chain ID and node URL. Every transaction and
-            signature still asks you first. Sites you allow can also read your encrypted messages
-            and inscriptions.
+            Connected sites can read the addresses you shared, the chain ID and node URL. Every
+            transaction and signature still asks you first. Sites you allow can also read your
+            encrypted messages and inscriptions.
           </p>
         </TabsContent>
 

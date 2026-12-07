@@ -111,19 +111,6 @@ export class SignClientAdapter implements IWalletConnectClient {
     })
   }
 
-  async updateSessionAccounts(topic: string, accounts: string[]): Promise<void> {
-    const client = this.requireClient()
-    const session = client.session.get(topic)
-    const namespaces: SessionTypes.Namespaces = Object.fromEntries(
-      Object.entries(session.namespaces).map(([key, namespace]) => [
-        key,
-        { ...namespace, accounts },
-      ])
-    )
-    const { acknowledged } = await client.update({ topic, namespaces })
-    await acknowledged()
-  }
-
   async emit(topic: string, event: { name: string; data: unknown }, chainId: string): Promise<void> {
     await this.requireClient().emit({ topic, event, chainId })
   }

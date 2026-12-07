@@ -42,6 +42,7 @@ import { sealParamsProblem, type SealedToOpen } from '@/core/sealed-box'
 import {
   grant,
   grantMessages,
+  isAccountGranted,
   isGranted,
   isSecureMessageOrigin,
   isWebOrigin,
@@ -131,6 +132,11 @@ const DISCONNECTED_ERROR = {
   message: 'The site was disconnected from the wallet.',
 }
 
+const ACCOUNT_NOT_CONNECTED_ERROR = {
+  code: ERR_NOT_CONNECTED,
+  message: 'The active account is not connected to this site.',
+}
+
 const MESSAGES_REVOKED_ERROR = {
   code: ERR_NOT_CONNECTED,
   message: 'Message access was revoked for this site.',
@@ -158,11 +164,14 @@ async function handleReadOnlyRequest(
     case ZNN_IS_GRANTED:
       return { granted }
 
+    // Only an account approved for this origin is shared, so a site
+    // never learns the addresses of the wallet's other accounts.
     case ZNN_ACCOUNTS: {
       if (!granted) return { granted, result: [] }
       void touch(origin)
       const address = await getActiveAccountAddress()
-      return { granted, result: address ? [address] : [] }
+      const shared = address !== null && (await isAccountGranted(origin, address))
+      return { granted, result: shared ? [address] : [] }
     }
 
     // The chain id is public, non-sensitive data, answered regardless of
@@ -411,6 +420,13 @@ async function handlePortRequest(
     return
   }
 
+  // Every request but connect signs with, or reveals, the active account,
+  // so that account must be one the origin was approved for.
+  if (method !== ZNN_CONNECT && !(await isAccountGranted(origin, account))) {
+    port.postMessage({ kind: 'outcome', id, error: ACCOUNT_NOT_CONNECTED_ERROR })
+    return
+  }
+
   const tab = sender?.tab
   const panelWindowId = await panelWindowFor(tab?.windowId)
   // The tab's title and favicon belong to the top frame's site, so a subframe
@@ -530,7 +546,7 @@ async function handleApprovalsSettle(message: ApprovalsSettleMessage): Promise<v
     if (entry.method === ZNN_CONNECT && !message.error) {
       // Grant before delivering the outcome, so the port stays open under its
       // granted-origin condition once the request completes (§6.5).
-      await grant(entry.origin, { title: entry.title, favicon: entry.favicon })
+      await grant(entry.origin, entry.account, { title: entry.title, favicon: entry.favicon })
     }
     if (entry.method === ZNN_REQUEST_MESSAGE_ACCESS && !message.error) {
       await grantMessages(entry.origin, entry.account)

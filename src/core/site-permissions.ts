@@ -3,10 +3,11 @@ import { createSerialQueue } from './serial-queue'
 
 /**
  * Origin grants for the injected provider (§6.7). A grant covers the
- * read-only methods only — signing and sending prompt every time and are
- * never remembered. No expiry. Every function is a no-op (or returns an
- * empty result) when `!__IS_EXTENSION__`, so the module is inert if it ever
- * reaches the web bundle. The writers run only in the service worker, through
+ * read-only methods only, for the accounts approved at connect. Signing
+ * and sending prompt every time and are never remembered. No expiry.
+ * Every function is a no-op (or returns an empty result) when
+ * `!__IS_EXTENSION__`, so the module is inert if it ever reaches the web
+ * bundle. The writers run only in the service worker, through
  * one serial queue, so a stale read-modify-write can never resurrect a
  * revoked origin.
  */
@@ -17,6 +18,13 @@ export interface SitePermission {
   favicon?: string
   connectedAt: number
   lastUsedAt: number
+  /**
+   * Accounts approved at connect. The origin sees the active address and
+   * may ask it to sign only while the active account is in this list. A
+   * grant without the list shares no account until the site connects
+   * again.
+   */
+  accounts?: string[]
   /** Accounts whose encrypted messages and inscriptions this origin may decrypt. */
   messageAccounts?: string[]
 }
@@ -36,8 +44,10 @@ async function writeAll(map: PermissionsMap): Promise<void> {
 
 const exclusive = createSerialQueue()
 
+/** Connects the origin, or adds `account` to its existing grant. */
 export function grant(
   origin: string,
+  account: string,
   meta: { title?: string; favicon?: string } = {}
 ): Promise<void> {
   if (!__IS_EXTENSION__) return Promise.resolve()
@@ -45,12 +55,14 @@ export function grant(
     const map = await readAll()
     const now = Date.now()
     const existing = map[origin]
+    const accounts = existing?.accounts ?? []
     map[origin] = {
       origin,
       title: meta.title ?? existing?.title,
       favicon: meta.favicon ?? existing?.favicon,
       connectedAt: existing?.connectedAt ?? now,
       lastUsedAt: now,
+      accounts: accounts.includes(account) ? accounts : [...accounts, account],
       ...(existing?.messageAccounts && { messageAccounts: existing.messageAccounts }),
     }
     await writeAll(map)
@@ -97,6 +109,26 @@ export function revokeMessages(origin: string): Promise<void> {
 export function revokeAll(): Promise<void> {
   if (!__IS_EXTENSION__) return Promise.resolve()
   return exclusive(() => writeAll({}))
+}
+
+/** Removes the given accounts from every grant. The origins stay connected. */
+export function pruneAccounts(removed: string[]): Promise<void> {
+  if (!__IS_EXTENSION__ || removed.length === 0) return Promise.resolve()
+  const keep = (list: string[] | undefined): string[] | undefined =>
+    list?.filter((a) => !removed.includes(a))
+  return exclusive(async () => {
+    const map = await readAll()
+    for (const [origin, entry] of Object.entries(map)) {
+      const next: SitePermission = { ...entry }
+      const accounts = keep(entry.accounts)
+      const messageAccounts = keep(entry.messageAccounts)
+      if (accounts) next.accounts = accounts
+      if (messageAccounts?.length) next.messageAccounts = messageAccounts
+      else delete next.messageAccounts
+      map[origin] = next
+    }
+    await writeAll(map)
+  })
 }
 
 /**
@@ -158,6 +190,13 @@ export function isSecureMessageOrigin(origin: string): boolean {
   return (
     host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')
   )
+}
+
+/** Whether the origin is connected and `account` is one it was approved for. */
+export async function isAccountGranted(origin: string, account: string): Promise<boolean> {
+  if (!__IS_EXTENSION__) return false
+  const map = await readAll()
+  return map[origin]?.accounts?.includes(account) === true
 }
 
 export async function canReadMessages(origin: string, account: string): Promise<boolean> {

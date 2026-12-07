@@ -5,6 +5,8 @@ import { installFakeChrome } from '@/test/fake-chrome'
 type Permissions = typeof import('@/core/site-permissions')
 
 const ORIGIN = 'https://dapp.example'
+const ACCOUNT = 'z1qyqszqgpqyqszqgpqyqszqgpqyqszqgp3cfdqg'
+const OTHER = 'z1qzal6c5s9rjnnxd2z7dvdhjxpmmj4fmw56a0mz'
 const PERMISSIONS_KEY = 'nom-wallet-site-permissions'
 const START = new Date('2026-01-01T00:00:00.000Z').getTime()
 
@@ -32,7 +34,7 @@ function lastUsedAt(): number | undefined {
 
 describe('site permissions', () => {
   it('a touch racing a revoke never brings the origin back', async () => {
-    await permissions.grant(ORIGIN)
+    await permissions.grant(ORIGIN, ACCOUNT)
     vi.setSystemTime(START + 5 * 60 * 1000)
 
     await Promise.all([permissions.revoke(ORIGIN), permissions.touch(ORIGIN)])
@@ -41,7 +43,7 @@ describe('site permissions', () => {
   })
 
   it('a touch racing revoke-all never brings the origin back', async () => {
-    await permissions.grant(ORIGIN)
+    await permissions.grant(ORIGIN, ACCOUNT)
     vi.setSystemTime(START + 5 * 60 * 1000)
 
     await Promise.all([permissions.revokeAll(), permissions.touch(ORIGIN)])
@@ -50,7 +52,7 @@ describe('site permissions', () => {
   })
 
   it('writes lastUsedAt at most once a minute', async () => {
-    await permissions.grant(ORIGIN)
+    await permissions.grant(ORIGIN, ACCOUNT)
 
     vi.setSystemTime(START + 30 * 1000)
     await permissions.touch(ORIGIN)
@@ -65,6 +67,48 @@ describe('site permissions', () => {
     await permissions.touch(ORIGIN)
 
     expect(await permissions.isGranted(ORIGIN)).toBe(false)
+  })
+
+  describe('accounts', () => {
+    it('grants only the account approved at connect', async () => {
+      await permissions.grant(ORIGIN, ACCOUNT)
+
+      expect(await permissions.isAccountGranted(ORIGIN, ACCOUNT)).toBe(true)
+      expect(await permissions.isAccountGranted(ORIGIN, OTHER)).toBe(false)
+      expect(await permissions.isAccountGranted('https://other.example', ACCOUNT)).toBe(false)
+    })
+
+    it('adds a second account to the grant without repeating one', async () => {
+      await permissions.grant(ORIGIN, ACCOUNT)
+      await permissions.grant(ORIGIN, OTHER)
+      await permissions.grant(ORIGIN, ACCOUNT)
+
+      expect((await permissions.list())[0].accounts).toEqual([ACCOUNT, OTHER])
+    })
+
+    it('grants no account to a stored grant without an account list', async () => {
+      env.local.data[PERMISSIONS_KEY] = {
+        [ORIGIN]: { origin: ORIGIN, connectedAt: START, lastUsedAt: START },
+      }
+
+      expect(await permissions.isGranted(ORIGIN)).toBe(true)
+      expect(await permissions.isAccountGranted(ORIGIN, ACCOUNT)).toBe(false)
+    })
+
+    it('prunes removed accounts from every grant and keeps the sites', async () => {
+      await permissions.grant(ORIGIN, ACCOUNT)
+      await permissions.grant(ORIGIN, OTHER)
+      await permissions.grantMessages(ORIGIN, ACCOUNT)
+      await permissions.grant('https://other.example', ACCOUNT)
+
+      await permissions.pruneAccounts([ACCOUNT])
+
+      const [site, other] = await permissions.list()
+      expect(site.accounts).toEqual([OTHER])
+      expect(site).not.toHaveProperty('messageAccounts')
+      expect(other.accounts).toEqual([])
+      expect(await permissions.isGranted('https://other.example')).toBe(true)
+    })
   })
 
   describe('isSecureMessageOrigin', () => {
@@ -125,9 +169,6 @@ describe('site permissions', () => {
   })
 
   describe('message access', () => {
-    const ACCOUNT = 'z1qyqszqgpqyqszqgpqyqszqgpqyqszqgp3cfdqg'
-    const OTHER = 'z1qzal6c5s9rjnnxd2z7dvdhjxpmmj4fmw56a0mz'
-
     it('grantMessages on an unknown origin is a no-op', async () => {
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
@@ -136,7 +177,7 @@ describe('site permissions', () => {
     })
 
     it('grants one account and lists several', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, OTHER)
@@ -147,16 +188,16 @@ describe('site permissions', () => {
     })
 
     it('grant() keeps messageAccounts when it rebuilds the entry', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
-      await permissions.grant(ORIGIN, { title: 'Dapp' })
+      await permissions.grant(ORIGIN, ACCOUNT, { title: 'Dapp' })
 
       expect(await permissions.canReadMessages(ORIGIN, ACCOUNT)).toBe(true)
     })
 
     it('a touch keeps messageAccounts', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
       vi.setSystemTime(START + 5 * 60 * 1000)
 
@@ -166,27 +207,27 @@ describe('site permissions', () => {
     })
 
     it('revoke removes the origin and its messageAccounts', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
       await permissions.revoke(ORIGIN)
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
 
       expect(await permissions.canReadMessages(ORIGIN, ACCOUNT)).toBe(false)
     })
 
     it('revokeAll removes every messageAccounts', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
       await permissions.revokeAll()
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
 
       expect(await permissions.canReadMessages(ORIGIN, ACCOUNT)).toBe(false)
     })
 
     it('revokeMessages keeps the site connected', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
       await permissions.revokeMessages(ORIGIN)
@@ -197,7 +238,7 @@ describe('site permissions', () => {
     })
 
     it('a revokeMessages racing a grantMessages leaves one consistent result', async () => {
-      await permissions.grant(ORIGIN)
+      await permissions.grant(ORIGIN, ACCOUNT)
       await permissions.grantMessages(ORIGIN, ACCOUNT)
 
       await Promise.all([

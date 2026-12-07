@@ -290,7 +290,7 @@ describe('router opaque and non-web origins', () => {
     'answers no read-only method for %s even with a stored grant',
     async (origin) => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(origin)
+      await grant(origin, ACCOUNT)
       env.local.data['nom-wallet-selected-node'] = 'wss://node.private.example:35998'
 
       for (const method of ['znn_isGranted', 'znn_accounts', 'znn_chainId', 'znn_nodeUrl']) {
@@ -321,7 +321,7 @@ describe('router opaque and non-web origins', () => {
 describe('router settings revoke', () => {
   it('revokes in the worker when the settings page asks', async () => {
     const { grant, isGranted } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
+    await grant(ORIGIN, ACCOUNT)
     const listener = env.chrome.runtime.onMessage.addListener.mock.calls[0][0] as (
       message: unknown,
       sender: { url: string },
@@ -343,7 +343,7 @@ describe('router settings revoke', () => {
 
   it('ignores a revoke sent from a web page’s content script', async () => {
     const { grant, isGranted } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
+    await grant(ORIGIN, ACCOUNT)
     const listener = env.chrome.runtime.onMessage.addListener.mock.calls[0][0] as (
       message: unknown,
       sender: { url: string },
@@ -478,13 +478,122 @@ describe('router read-only requests', () => {
 
   it('gives a connected origin the node URL', async () => {
     const { grant } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
+    await grant(ORIGIN, ACCOUNT)
 
     expect(await readOnly('znn_nodeUrl')).toEqual({ granted: true, result: PRIVATE_NODE })
   })
 
   it('still answers the chain id for an origin that is not connected', async () => {
     expect(await readOnly('znn_chainId')).toEqual({ granted: false, result: 3 })
+  })
+})
+
+describe('router account scope', () => {
+  const OTHER = 'z1qzal6c5s9rjnnxd2z7dvdhjxpmmj4fmw56a0mz'
+
+  type Listener = (
+    message: unknown,
+    sender: { url?: string; origin?: string },
+    sendResponse: (response: unknown) => void
+  ) => boolean
+
+  const listener = () => env.chrome.runtime.onMessage.addListener.mock.calls[0][0] as Listener
+
+  async function send(message: unknown, sender: { url?: string; origin?: string }) {
+    const sendResponse = vi.fn()
+    listener()(message, sender, sendResponse)
+    await settleStorage()
+    return sendResponse.mock.calls[0]?.[0] as unknown
+  }
+
+  beforeEach(() => {
+    env.local.data['nom-wallet-storage'] = {
+      wallets: [
+        {
+          baseAddress: ACCOUNT,
+          accounts: [
+            { address: ACCOUNT, index: 0 },
+            { address: OTHER, index: 1 },
+          ],
+        },
+      ],
+      activeWalletAddress: ACCOUNT,
+      activeAccountAddress: ACCOUNT,
+    }
+  })
+
+  it('gives znn_accounts the active address when the grant holds it', async () => {
+    const { grant } = await import('@/core/site-permissions')
+    await grant(ORIGIN, ACCOUNT)
+
+    expect(
+      await send({ channel: 'znn-provider', method: 'znn_accounts' }, { origin: ORIGIN })
+    ).toEqual({ granted: true, result: [ACCOUNT] })
+  })
+
+  it('gives znn_accounts no address when the grant lacks the active account', async () => {
+    const { grant } = await import('@/core/site-permissions')
+    await grant(ORIGIN, OTHER)
+
+    expect(
+      await send({ channel: 'znn-provider', method: 'znn_accounts' }, { origin: ORIGIN })
+    ).toEqual({ granted: true, result: [] })
+  })
+
+  it('gives znn_accounts no address for a grant with no account list', async () => {
+    env.local.data['nom-wallet-site-permissions'] = {
+      [ORIGIN]: { origin: ORIGIN, connectedAt: 1, lastUsedAt: 1 },
+    }
+
+    expect(
+      await send({ channel: 'znn-provider', method: 'znn_accounts' }, { origin: ORIGIN })
+    ).toEqual({ granted: true, result: [] })
+  })
+
+  it.each([
+    ['znn_sign', 'hello'],
+    [
+      'znn_sendTransaction',
+      { to: OTHER, tokenStandard: 'zts1znnxxxxxxxxxxxxx9z4ulx', amount: '1' },
+    ],
+  ])('refuses %s with 4100 when the grant lacks the active account', async (method, params) => {
+    const { grant } = await import('@/core/site-permissions')
+    await grant(ORIGIN, OTHER)
+    const port = createFakePort(ORIGIN, 5)
+    env.connect(port)
+
+    port.receive({ kind: 'request', id: 'ip:1', method, params })
+    await settleStorage()
+
+    expect(port.posted).toEqual([
+      {
+        kind: 'outcome',
+        id: 'ip:1',
+        error: { code: 4100, message: 'The active account is not connected to this site.' },
+      },
+    ])
+    const { listInbox } = await import('@/sw/approval-inbox')
+    expect(await listInbox()).toEqual([])
+  })
+
+  it('adds the active account to an existing grant when its connect is approved', async () => {
+    const { grant, isAccountGranted } = await import('@/core/site-permissions')
+    await grant(ORIGIN, OTHER)
+    const port = createFakePort(ORIGIN, 5)
+    env.connect(port)
+    port.receive(connectRequest('ip:1'))
+    await settleStorage()
+
+    await send(
+      { channel: 'internal', kind: 'approvals.settle', id: 'ip:1', result: ACCOUNT },
+      { url: 'chrome-extension://wallet/approve.html' }
+    )
+
+    expect(await isAccountGranted(ORIGIN, ACCOUNT)).toBe(true)
+    expect(await isAccountGranted(ORIGIN, OTHER)).toBe(true)
+    expect(port.posted).toContainEqual(
+      expect.objectContaining({ kind: 'outcome', id: 'ip:1', result: ACCOUNT })
+    )
   })
 })
 
@@ -539,7 +648,7 @@ describe('router message access', () => {
 
   async function connectAndGrantMessages() {
     const { grant, grantMessages } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
+    await grant(ORIGIN, base().address)
     await grantMessages(ORIGIN, base().address)
   }
 
@@ -553,7 +662,7 @@ describe('router message access', () => {
 
     it('refuses a connected origin without a message grant with 4100', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
 
       expect(await decryptRequest(validItems())).toEqual({
         granted: true,
@@ -626,7 +735,7 @@ describe('router message access', () => {
 
     it('refuses a connected origin without a message grant with 4100', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
 
       expect(await inscriptionRequest(await sealedItems())).toEqual({
         granted: true,
@@ -715,7 +824,7 @@ describe('router message access', () => {
 
     async function grantFor(origin: string) {
       const { grant, grantMessages } = await import('@/core/site-permissions')
-      await grant(origin)
+      await grant(origin, base().address)
       await grantMessages(origin, base().address)
     }
 
@@ -767,7 +876,7 @@ describe('router message access', () => {
       'refuses a message access request from %s before queueing it',
       async (origin) => {
         const { grant } = await import('@/core/site-permissions')
-        await grant(origin)
+        await grant(origin, base().address)
 
         expect(await requestAccess(origin)).toEqual([
           {
@@ -786,7 +895,7 @@ describe('router message access', () => {
 
     it.each(SECURE)('queues a message access request from %s', async (origin) => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(origin)
+      await grant(origin, base().address)
 
       expect(await requestAccess(origin)).toContainEqual({ kind: 'accepted', id: 'ip:7' })
     })
@@ -811,8 +920,8 @@ describe('router message access', () => {
       await import('@/sw/router')
       const { grant } = await import('@/core/site-permissions')
       const other = 'https://other.example'
-      await grant(ORIGIN)
-      await grant(other)
+      await grant(ORIGIN, base().address)
+      await grant(other, base().address)
       const send = (origin: string) => {
         const sendResponse = vi.fn()
         listener()(
@@ -854,8 +963,8 @@ describe('router message access', () => {
       await import('@/sw/router')
       const { grant } = await import('@/core/site-permissions')
       const other = 'https://other.example'
-      await grant(ORIGIN)
-      await grant(other)
+      await grant(ORIGIN, base().address)
+      await grant(other, base().address)
       const fire = (origin: string) => {
         const sendResponse = vi.fn()
         listener()(
@@ -915,7 +1024,7 @@ describe('router message access', () => {
       }))
       await import('@/sw/router')
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
       const fire = (method: string, params: unknown) => {
         const sendResponse = vi.fn()
         listener()({ channel: 'znn-provider', method, params }, { origin: ORIGIN }, sendResponse)
@@ -962,7 +1071,7 @@ describe('router message access', () => {
 
     async function connect(origin = ORIGIN) {
       const { grant } = await import('@/core/site-permissions')
-      await grant(origin)
+      await grant(origin, base().address)
     }
 
     it('gives an origin that is not connected 4100 and opens no window', async () => {
@@ -1105,7 +1214,7 @@ describe('router message access', () => {
 
     it('queues a request with no params for a connected origin', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
 
       await queue()
 
@@ -1121,7 +1230,7 @@ describe('router message access', () => {
 
     it('grants the bound account when the user approves', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
       const port = await queue()
 
       await settle({ result: base().address })
@@ -1134,7 +1243,7 @@ describe('router message access', () => {
 
     it('grants nothing when the user rejects', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
       await queue()
 
       await settle({ error: { code: 4001, message: 'User rejected the request.' } })
@@ -1144,7 +1253,7 @@ describe('router message access', () => {
 
     it('grants nothing for a settle from a web page', async () => {
       const { grant } = await import('@/core/site-permissions')
-      await grant(ORIGIN)
+      await grant(ORIGIN, base().address)
       await queue()
 
       await send(
@@ -1210,7 +1319,7 @@ describe('router message access', () => {
       await send({ channel: 'znn-provider', method: 'znn_disconnect' }, { origin: ORIGIN })
 
       expect(await decryptRequest(validItems())).toMatchObject({ granted: false })
-      await (await import('@/core/site-permissions')).grant(ORIGIN)
+      await (await import('@/core/site-permissions')).grant(ORIGIN, base().address)
       expect(await decryptRequest(validItems())).toMatchObject({
         error: { code: 4100, message: 'Message access is not granted for this account.' },
       })
@@ -1248,7 +1357,7 @@ describe('router message access', () => {
 
     it('settles the revoked site’s queued requests with 4100 before closing its ports', async () => {
       await connectAndGrantMessages()
-      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN, base().address)
       const port = await queueFrom(ORIGIN, 5, [
         ['ip:1', 'znn_sign'],
         ['ip:2', 'znn_requestMessageAccess'],
@@ -1270,7 +1379,7 @@ describe('router message access', () => {
 
     it('settles every queued request on revoke all', async () => {
       await connectAndGrantMessages()
-      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN, base().address)
       const port = await queueFrom(ORIGIN, 5, [['ip:1', 'znn_sign']])
       const other = await queueFrom(OTHER_ORIGIN, 6, [['ip:3', 'znn_sign']])
 
@@ -1299,7 +1408,7 @@ describe('router message access', () => {
 
     it('settles the site’s queued requests on znn_disconnect', async () => {
       await connectAndGrantMessages()
-      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN)
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN, base().address)
       const port = await queueFrom(ORIGIN, 5, [['ip:1', 'znn_sign']])
       await queueFrom(OTHER_ORIGIN, 6, [['ip:3', 'znn_sign']])
 
@@ -1330,7 +1439,7 @@ describe('router inbox params', () => {
 
   async function stored(method: string, params: unknown, origin = ORIGIN) {
     const { grant } = await import('@/core/site-permissions')
-    await grant(origin)
+    await grant(origin, ACCOUNT)
     const port = createFakePort(origin, 5)
     env.connect(port)
     port.receive({ kind: 'request', id: 'ip:p', method, params })
@@ -1404,8 +1513,8 @@ describe('router inbox params', () => {
 
   it('refuses a fourth pending request from one origin and still queues another origin', async () => {
     const { grant } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
-    await grant('https://other.example')
+    await grant(ORIGIN, ACCOUNT)
+    await grant('https://other.example', ACCOUNT)
     const ask = async (origin: string, id: string) => {
       const port = createFakePort(origin, origin === ORIGIN ? 5 : 6)
       env.connect(port)
@@ -1436,7 +1545,7 @@ describe('router inbox params', () => {
       { origin: 'https://ads.example', frameId: 1 },
       { origin: 'https://widget.example', frameId: 2 },
     ]
-    for (const { origin } of frames) await grant(origin)
+    for (const { origin } of frames) await grant(origin, ACCOUNT)
     const ask = async (origin: string, frameId: number, id: string, tabId = 5) => {
       const port = createFakePort(origin, tabId, frameId)
       env.connect(port)
@@ -1466,7 +1575,7 @@ describe('router inbox params', () => {
 
   it('bounds the stored tab title and favicon URL', async () => {
     const { grant } = await import('@/core/site-permissions')
-    await grant(ORIGIN)
+    await grant(ORIGIN, ACCOUNT)
     const ask = async (id: string, title: string, favIconUrl: string, tabId: number) => {
       const port = createFakePort(ORIGIN, tabId)
       port.sender.tab.title = title

@@ -90,8 +90,10 @@ vi.mock('@/core/contract-guard', () => ({ assertNoUnresolvedCall }))
 vi.mock('@/core/zenon-service', () => ({
   readPersistedChainId: async () => stored.chainId,
 }))
-const isGranted = vi.fn<(origin: string) => Promise<boolean>>(async () => true)
-vi.mock('@/core/site-permissions', () => ({ isGranted }))
+const isAccountGranted = vi.fn<(origin: string, account: string) => Promise<boolean>>(
+  async () => true
+)
+vi.mock('@/core/site-permissions', () => ({ isAccountGranted }))
 const adoptPersistedNetwork = vi.fn(async () => {})
 vi.mock('@/core/persisted-network', () => ({ adoptPersistedNetwork }))
 
@@ -300,14 +302,14 @@ describe('useDappApprovals site grant', () => {
     ['a sign', SIGN],
     ['a send', SEND],
     ['a message access', { kind: 'messageAccess' } as ApprovalAction],
-  ])('refuses %s from a site revoked while it waited', async (_name, action) => {
+  ])('refuses %s from a site whose grant lacks the signing account', async (_name, action) => {
     const h = handlers()
     enqueueApproval(approval(action), h)
-    isGranted.mockResolvedValueOnce(false)
+    isAccountGranted.mockResolvedValueOnce(false)
 
     await useDappApprovals().approve('ip:1')
 
-    expect(isGranted).toHaveBeenCalledWith('https://dapp.example')
+    expect(isAccountGranted).toHaveBeenCalledWith('https://dapp.example', ACCOUNT_A)
     expect(signMessage).not.toHaveBeenCalled()
     expect(sendEmbeddedContractBlock).not.toHaveBeenCalled()
     expect(h.resolve).not.toHaveBeenCalled()
@@ -318,23 +320,23 @@ describe('useDappApprovals site grant', () => {
   it('approves a connect from a site with no grant', async () => {
     const h = handlers()
     enqueueApproval(approval(CONNECT), h)
-    isGranted.mockResolvedValue(false)
+    isAccountGranted.mockResolvedValue(false)
 
     await useDappApprovals().approve('ip:1')
 
-    isGranted.mockResolvedValue(true)
+    isAccountGranted.mockResolvedValue(true)
     expect(h.resolve).toHaveBeenCalledWith({ kind: 'connect', address: ACCOUNT_A })
   })
 
   it('does not look up a grant for a WalletConnect request', async () => {
     const h = handlers()
     enqueueApproval(approval(SIGN, { id: 'wc:t:1', surface: 'walletconnect' }), h)
-    isGranted.mockResolvedValue(false)
+    isAccountGranted.mockResolvedValue(false)
 
     await useDappApprovals().approve('wc:t:1')
 
-    isGranted.mockResolvedValue(true)
-    expect(isGranted).not.toHaveBeenCalled()
+    isAccountGranted.mockResolvedValue(true)
+    expect(isAccountGranted).not.toHaveBeenCalled()
     expect(h.resolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'signMessage' }))
   })
 })

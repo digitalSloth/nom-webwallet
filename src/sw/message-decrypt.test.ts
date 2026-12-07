@@ -45,7 +45,7 @@ async function unlock(options: { activityAgo?: number; entropy?: string } = {}) 
   env.local.data[WALLETS_KEY] = walletStorage(TEST_ENTROPY, [0, 1], 0)
   env.session.data['nom-wallet.key:' + base().address] = options.entropy ?? TEST_ENTROPY
   env.session.data[ACTIVITY_KEY] = Date.now() - (options.activityAgo ?? 0)
-  await permissions.grant(ORIGIN)
+  await permissions.grant(ORIGIN, base().address)
   await permissions.grantMessages(ORIGIN, base().address)
 }
 

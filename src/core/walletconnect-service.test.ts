@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IWalletConnectClient, WalletConnectClientHandlers } from '@/core/walletconnect-client'
 
 const ACCOUNT = 'z1qyqszqgpqyqszqgpqyqszqgpqyqszqgp3cfdqg'
-const stored = { chainId: 1 }
+const OTHER = 'z1qzal6c5s9rjnnxd2z7dvdhjxpmmj4fmw56a0mz'
+const stored = { chainId: 1, account: ACCOUNT }
 const toastError = vi.fn()
 const mocks = vi.hoisted(() => ({ store: new Map<string, unknown>() }))
 const META_KEY = 'nom-wallet-wc-session-meta'
@@ -19,7 +20,7 @@ vi.mock('@/core/storage/storage-service', () => ({
 
 vi.mock('vue-sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/core/wallet-service', () => ({
-  WalletService: { getInstance: () => ({ getActiveAccount: async () => ACCOUNT }) },
+  WalletService: { getInstance: () => ({ getActiveAccount: async () => stored.account }) },
 }))
 const node = { url: 'wss://node.example:35998' }
 vi.mock('@/core/zenon-service', () => ({
@@ -41,11 +42,13 @@ function verified(): { verified: Record<string, unknown> } {
   return { verified: { origin: 'https://dapp.example', validation: 'VALID', verifyUrl: '' } }
 }
 
-function session(topic: string, chain = 'zenon:1') {
+function session(topic: string, chain = 'zenon:1', account = ACCOUNT) {
   return {
     topic,
     peer: { metadata: { name: 'dApp', url: 'https://dapp.example', icons: [] } },
-    namespaces: { zenon: { chains: [chain], methods: [], events: [], accounts: [] } },
+    namespaces: {
+      zenon: { chains: [chain], methods: [], events: [], accounts: [`${chain}:${account}`] },
+    },
   }
 }
 
@@ -92,6 +95,7 @@ beforeEach(async () => {
   vi.resetModules()
   vi.stubGlobal('__IS_EXTENSION__', false)
   stored.chainId = 1
+  stored.account = ACCOUNT
   node.url = 'wss://node.example:35998'
   client = {
     init: vi.fn(async (h: WalletConnectClientHandlers) => {
@@ -103,7 +107,6 @@ beforeEach(async () => {
     rejectProposal: vi.fn(async () => {}),
     respond: vi.fn(async () => {}),
     respondError: vi.fn(async () => {}),
-    updateSessionAccounts: vi.fn(async () => {}),
     emit: vi.fn(async () => {}),
     disconnect: vi.fn(),
     destroy: vi.fn(),
@@ -153,6 +156,64 @@ describe('WalletConnect znn_info', () => {
       9,
       expect.objectContaining({ nodeUrl: 'wss://new.example:35998' })
     )
+  })
+
+  it('answers a peer flagged as a scam with a rejection, not the wallet info', async () => {
+    const request = infoRequest()
+    request.verifyContext.verified.isScam = true
+
+    handlers.onRequest(request)
+    await flush()
+
+    expect(client.respond).not.toHaveBeenCalled()
+    expect(client.respondError).toHaveBeenCalledWith('t', 9, {
+      kind: 'protocol',
+      rejection: 'USER_REJECTED',
+    })
+  })
+})
+
+describe('WalletConnect approved accounts', () => {
+  const refusal = {
+    kind: 'literal',
+    code: 5103,
+    message: 'The active account is not approved for this session.',
+  }
+  const accountBlock = {
+    blockType: 2,
+    toAddress: ACCOUNT,
+    tokenStandard: 'zts1znnxxxxxxxxxxxxx9z4ulx',
+    amount: '1',
+  }
+
+  it.each([
+    { name: 'znn_info', request: { method: 'znn_info' } },
+    { name: 'znn_sign', request: { method: 'znn_sign', params: 'hello' } },
+    {
+      name: 'znn_send',
+      request: { method: 'znn_send', params: { accountBlock, fromAddress: OTHER } },
+    },
+  ])('refuses $name when the active account is not the session’s', async ({ request }) => {
+    stored.account = OTHER
+
+    handlers.onRequest(signRequest('t', 1, { request }))
+    await flush()
+
+    expect(client.respondError).toHaveBeenCalledWith('t', 1, refusal)
+    expect(client.respond).not.toHaveBeenCalled()
+    expect(approvals.listApprovals()).toEqual([])
+  })
+
+  it('emits addressChange only to the sessions approved for the new address', async () => {
+    client.listSessions.mockReturnValue([
+      session('t', 'zenon:1', ACCOUNT),
+      session('u', 'zenon:1', OTHER),
+    ])
+
+    await service.setActiveAccount(OTHER)
+
+    expect(client.emit).toHaveBeenCalledTimes(1)
+    expect(client.emit).toHaveBeenCalledWith('u', { name: 'addressChange', data: OTHER }, 'zenon:1')
   })
 })
 

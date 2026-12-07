@@ -30,7 +30,7 @@ async function openWallet(entropy: string) {
   env.local.data['nom-wallet-storage'] = walletStorage(entropy, [0], 0)
   env.session.data['nom-wallet.key:' + account.address] = entropy
   env.session.data['nom-wallet.lastActivityAt'] = Date.now()
-  await permissions.grant(ORIGIN)
+  await permissions.grant(ORIGIN, account.address)
   await permissions.grantMessages(ORIGIN, account.address)
 }
 

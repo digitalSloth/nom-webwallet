@@ -144,3 +144,38 @@ describe('rejectAllPending', () => {
     expect(reject).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('clearIdlePanel', () => {
+  async function loadClear() {
+    vi.resetModules()
+    vi.doMock('../surface', () => ({ surface: 'sidepanel' }))
+    vi.doMock('@/core/inpage-approval-bridge', () => ({ startInboxBridge: vi.fn() }))
+    vi.doMock('@/core/composables/useDappApprovals', () => ({ watchWalletStorage: vi.fn() }))
+    return (await import('./panel-approvals')).clearIdlePanel
+  }
+
+  it('drops a result screen with no request pending', async () => {
+    const clearIdlePanel = await loadClear()
+    const clearResult = vi.fn()
+    const reject = vi.fn(async () => {})
+
+    await clearIdlePanel({ clearResult, currentId: () => undefined, reject })
+
+    expect(clearResult).toHaveBeenCalledOnce()
+    expect(reject).not.toHaveBeenCalled()
+  })
+
+  it('drops the result screen and rejects every pending request', async () => {
+    const clearIdlePanel = await loadClear()
+    const pending = ['a', 'b']
+    const clearResult = vi.fn()
+    const reject = vi.fn(async () => {
+      pending.shift()
+    })
+
+    await clearIdlePanel({ clearResult, currentId: () => pending[0], reject })
+
+    expect(clearResult).toHaveBeenCalledOnce()
+    expect(reject.mock.calls).toEqual([['a'], ['b']])
+  })
+})

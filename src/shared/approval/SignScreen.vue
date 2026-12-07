@@ -2,6 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { InfoIcon } from 'lucide-vue-next'
 import type { PendingApproval } from '@/core'
+import { unnamedSiteHost } from '@/core/approval-display'
 import { labelLineBreakRuns } from '@/core/message-approval-view'
 import { encodeMessage, messageSegments } from '@/core/message-guard'
 import RequestSite from './RequestSite.vue'
@@ -25,6 +26,7 @@ const rawParts = computed(() => messageSegments(message.value))
 const parts = computed(() => labelLineBreakRuns(rawParts.value).segments)
 const hiddenCharCount = computed(() => rawParts.value.filter((part) => part.hidden).length)
 const byteLength = computed(() => encodeMessage(message.value).length)
+const unnamedHost = computed(() => unnamedSiteHost(message.value, props.approval.origin))
 </script>
 
 <template>
@@ -62,6 +64,9 @@ const byteLength = computed(() => encodeMessage(message.value).length)
         This message contains {{ hiddenCharCount }} invisible or control
         {{ hiddenCharCount === 1 ? 'character' : 'characters' }}, highlighted above as U+ codes.
         They are part of what you sign.
+      </p>
+      <p v-if="unnamedHost" class="text-xs font-medium text-warning">
+        This message doesn't name {{ unnamedHost }}. Another site could reuse this signature.
       </p>
     </div>
 

@@ -39,3 +39,15 @@ export async function rejectAllPending(approvals: {
     if (approvals.currentId() === id) return
   }
 }
+
+/**
+ * Empties the side panel after the idle time: drops a result screen and
+ * rejects every pending request, so the panel closes and the wallet behind
+ * it takes input again.
+ */
+export async function clearIdlePanel(
+  panel: Parameters<typeof rejectAllPending>[0] & { clearResult(): void }
+): Promise<void> {
+  panel.clearResult()
+  await rejectAllPending(panel)
+}

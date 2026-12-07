@@ -6,7 +6,7 @@ import { useDappApprovals } from '@/core'
 import ApprovalHost from './approval/ApprovalHost.vue'
 import { dismissOpenLayers } from './approval/dismiss-layers'
 import { createIdleWatch } from './approval/idle-watch'
-import { rejectAllPending, startPanelApprovals } from './approval/panel-approvals'
+import { clearIdlePanel, startPanelApprovals } from './approval/panel-approvals'
 import PopupFrame from './components/PopupFrame.vue'
 import TabBar from '@/apps/small/components/TabBar.vue'
 import PowOverlay from '@/apps/small/components/PowOverlay.vue'
@@ -28,14 +28,16 @@ const panelShown = computed(() => currentApproval.value !== null || panelResult.
 // The idle reject and the layer dismissal belong to the side panel only.
 const panelActive = computed(() => surface === 'sidepanel' && panelShown.value)
 
-// Rejects the pending requests after the same idle time that closes the
-// approval window, so a request left on screen cannot be approved hours later.
+// Clears the panel after the same idle time that closes the approval
+// window, so a request left on screen cannot be approved hours later.
 const idleWatch = createIdleWatch({
   isBusy: () => isBusy.value,
   onIdle: () =>
-    void rejectAllPending({ currentId: () => currentApproval.value?.id, reject }).catch(
-      (err: unknown) => console.error('Could not reject idle panel requests.', err)
-    ),
+    void clearIdlePanel({
+      clearResult: () => (panelResult.value = null),
+      currentId: () => currentApproval.value?.id,
+      reject,
+    }).catch((err: unknown) => console.error('Could not reject idle panel requests.', err)),
 })
 
 watch(panelActive, (active) => {
@@ -59,7 +61,9 @@ onBeforeUnmount(() => idleWatch.stop())
     <router-view v-if="route.meta.layout === 'bare'" />
     <template v-else>
       <PopupFrame>
-        <div class="contents" :inert="panelShown || undefined">
+        <!-- Only the side panel renders the approval overlay, so only it
+             makes the wallet inert. -->
+        <div class="contents" :inert="panelActive || undefined">
           <div class="relative flex min-h-0 flex-1 flex-col">
             <router-view :key="wallet.activeAccountAddress.value || route.fullPath" />
           </div>

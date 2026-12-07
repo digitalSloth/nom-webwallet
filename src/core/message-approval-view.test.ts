@@ -204,7 +204,7 @@ describe('observeBox', () => {
     const gate = readFileSync('src/shared/approval/scroll-gate.ts', 'utf8')
     const web = readFileSync('src/apps/web/components/DappRequestDialog.vue', 'utf8')
 
-    expect(gate).toContain('observeBox(box.value, measure)')
+    expect(gate).toContain('observeBox(el, measure)')
     expect(gate).toContain('stopObserving()')
     expect(web).toMatch(/<SignScreen[^>]*@unread="messageUnread = \$event"/s)
     expect(web).toContain('pickerFor !== null || messageUnread')

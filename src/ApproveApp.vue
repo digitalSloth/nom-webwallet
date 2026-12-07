@@ -11,6 +11,7 @@ import PopupFrame from '@/apps/extension/components/PopupFrame.vue'
 import PowOverlay from '@/apps/small/components/PowOverlay.vue'
 import { provideExtensionHost } from '@/apps/extension/small-host'
 import { createIdleWatch } from '@/apps/extension/approval/idle-watch'
+import { watchEmptyLockedClose } from '@/apps/extension/approval/empty-locked-close'
 
 /**
  * Root of the approval window (approve.html). No router and no header. A
@@ -41,7 +42,6 @@ watch(currentApproval, (approval) => {
 })
 
 // --- Window lifetime (§6.6) ---
-let emptyLockedTimer: ReturnType<typeof setTimeout> | undefined
 let stopWalletStorage: (() => void) | undefined
 
 const idleWatch = createIdleWatch({
@@ -60,27 +60,21 @@ async function lockAndClose(): Promise<void> {
   window.close()
 }
 
-watch(
-  [currentApproval, () => wallet.isActiveWalletUnlocked.value, lastResult],
-  ([approval, unlocked, result]) => {
-    noteActivity()
-    if (emptyLockedTimer) {
-      clearTimeout(emptyLockedTimer)
-      emptyLockedTimer = undefined
-    }
-    // Queue empty and locked → close after a short grace period. Queue empty
-    // and unlocked → stay open in the idle state below. After a refused
-    // approve the window stays open so the explanation stays readable, and
-    // the idle timer or "Lock and close" closes it.
-    // A result on screen keeps the window open until Close, Next or the idle
-    // close.
-    if (!approval && !unlocked && result === null) {
-      emptyLockedTimer = setTimeout(() => {
-        settleEmptyLocked(() => window.close())
-      }, EMPTY_LOCKED_CLOSE_GRACE_MS)
-    }
-  }
-)
+// Queue empty and locked → close after a short grace period. Queue empty
+// and unlocked → stay open in the idle state below. After a refused
+// approve the window stays open so the explanation stays readable, and
+// the idle timer or "Lock and close" closes it.
+// A result on screen keeps the window open until Close, Next or the idle
+// close.
+const stopEmptyLockedClose = watchEmptyLockedClose({
+  ready: () => isReady.value,
+  approval: () => currentApproval.value,
+  unlocked: () => wallet.isActiveWalletUnlocked.value,
+  result: () => lastResult.value,
+  onChange: noteActivity,
+  settle: () => settleEmptyLocked(() => window.close()),
+  graceMs: EMPTY_LOCKED_CLOSE_GRACE_MS,
+})
 
 onMounted(async () => {
   stopWalletStorage = watchWalletStorage()
@@ -98,7 +92,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   idleWatch.stop()
-  if (emptyLockedTimer) clearTimeout(emptyLockedTimer)
+  stopEmptyLockedClose()
   stopWalletStorage?.()
 })
 </script>
@@ -115,14 +109,18 @@ onBeforeUnmount(() => {
           </Button>
         </template>
         <template #idle>
-          <!-- Idle state: no pending approval, wallet unlocked. Stay open. -->
+          <!-- Idle state: no pending approval. Unlocked, it stays open.
+               The last site may have been refused, so it is not called
+               connected. -->
           <div
             v-if="isReady"
             class="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center"
           >
-            <Heading as="h3" :level="4">Connected</Heading>
+            <Heading as="h3" :level="4">
+              {{ wallet.isActiveWalletUnlocked.value ? 'No pending requests' : 'Wallet locked' }}
+            </Heading>
             <p class="text-sm text-muted-foreground">
-              {{ lastOrigin ? `Waiting for requests from ${lastOrigin}` : 'Waiting for requests' }}
+              {{ lastOrigin ? `Last request from ${lastOrigin}` : 'Waiting for requests' }}
             </p>
             <Button variant="outline" :disabled="isBusy" @click="lockAndClose">
               <LockIcon class="h-4 w-4" />

@@ -107,6 +107,11 @@ const plasmaText = computed(() => {
             </span>
           </div>
           <p v-if="decoded.args.length === 0" class="text-muted-foreground">No arguments</p>
+          <p v-if="decoded.hiddenCharCount > 0" role="alert" class="font-medium text-destructive">
+            These arguments contain {{ decoded.hiddenCharCount }} invisible or control
+            {{ decoded.hiddenCharCount === 1 ? 'character' : 'characters' }}, highlighted above as
+            U+ codes.
+          </p>
           <p class="text-muted-foreground">Only approve calls you expect from this site.</p>
         </div>
         <div v-else-if="textView" class="space-y-1.5">

@@ -12,6 +12,7 @@ import {
   formatApprovalAmount,
   isInsecurePageRequest,
   peerTextView,
+  unnamedSiteHost,
 } from '@/core/approval-display'
 import type { ApprovalAction, PendingApproval } from '@/core/dapp-approvals'
 
@@ -168,6 +169,61 @@ describe('decodedCallView', () => {
     expect(parts.some((p) => JSON.stringify(p).includes('202E'))).toBe(true)
     expect(JSON.stringify(parts)).toMatch(/hidden/i)
   })
+
+  it('counts hidden characters across the arguments for the warning', () => {
+    const block = Zenon.getInstance().embedded.pillar.delegate('An‮vi​l')
+
+    expect(decodedCallView(block.toAddress.toString(), block.data)?.hiddenCharCount).toBe(2)
+  })
+
+  it('counts nothing for plain arguments', () => {
+    const block = Zenon.getInstance().embedded.pillar.delegate('Anvil')
+
+    expect(decodedCallView(block.toAddress.toString(), block.data)?.hiddenCharCount).toBe(0)
+  })
+
+  it('labels a run of line breaks in an argument without counting it as hidden', () => {
+    const block = Zenon.getInstance().embedded.pillar.delegate('An\n\n\n\nvil')
+
+    const view = decodedCallView(block.toAddress.toString(), block.data)
+
+    expect(view?.args[0].parts).toEqual([
+      { text: 'An', hidden: false },
+      { text: '4 line breaks', hidden: true },
+      { text: 'vil', hidden: false },
+    ])
+    expect(view?.hiddenCharCount).toBe(0)
+  })
+})
+
+describe('unnamedSiteHost', () => {
+  const ORIGIN = 'https://www.app.example'
+
+  it('accepts a message that names the site, with or without www', () => {
+    expect(unnamedSiteHost('Sign in to app.example', ORIGIN)).toBeNull()
+    expect(unnamedSiteHost('Sign in to https://www.APP.example/login.', ORIGIN)).toBeNull()
+    expect(unnamedSiteHost('Welcome to app.example.\nNonce: 7', 'https://app.example')).toBeNull()
+    expect(unnamedSiteHost('Open localhost:5173 to finish', 'http://localhost:5173')).toBeNull()
+  })
+
+  it('returns the host for a message that names no site', () => {
+    expect(unnamedSiteHost('I agree. Nonce: 7', ORIGIN)).toBe('app.example')
+  })
+
+  it('does not take a longer domain as naming the site', () => {
+    expect(unnamedSiteHost('Sign in to myapp.example', ORIGIN)).toBe('app.example')
+    expect(unnamedSiteHost('Sign in to app.example.evil.net', ORIGIN)).toBe('app.example')
+    expect(unnamedSiteHost('Sign in to app.example-pay.net', ORIGIN)).toBe('app.example')
+    expect(unnamedSiteHost('Sign in to evil.app.example', ORIGIN)).toBe('app.example')
+  })
+
+  it('does not take a hidden-character split of the host as naming the site', () => {
+    expect(unnamedSiteHost('Sign in to app​.example', ORIGIN)).toBe('app.example')
+  })
+
+  it('returns null when the origin has no host', () => {
+    expect(unnamedSiteHost('hello', 'not a url')).toBeNull()
+  })
 })
 
 describe('approvalDataHex', () => {
@@ -223,6 +279,17 @@ describe('dataTextView', () => {
       { text: 'U+0000', hidden: true },
     ])
     expect(view?.hiddenCharCount).toBe(3)
+  })
+
+  it('labels a run of line breaks without counting it as hidden', () => {
+    const view = dataTextView(USER, bytes('pay 1\n\n\n\n\nsend all'))
+
+    expect(view?.parts).toEqual([
+      { text: 'pay 1', hidden: false },
+      { text: '5 line breaks', hidden: true },
+      { text: 'send all', hidden: false },
+    ])
+    expect(view?.hiddenCharCount).toBe(0)
   })
 
   it('labels a byte order mark rather than dropping it', () => {

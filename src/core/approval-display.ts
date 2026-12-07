@@ -2,6 +2,7 @@ import { Buffer } from 'buffer'
 import { addNumberDecimals, QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
 import type { PendingApproval } from './dapp-approvals'
 import { decodeContractCall, isEmbeddedContract } from './contract-call'
+import { labelLineBreakRuns } from './message-approval-view'
 import { messageSegments } from './message-guard'
 import type { MessageSegment } from './message-guard'
 import { isSecureMessageOrigin } from './site-permissions'
@@ -69,21 +70,58 @@ export function isInsecurePageRequest(approval: PendingApproval): boolean {
   return approval.surface === 'inpage' && !isSecureMessageOrigin(approval.origin)
 }
 
+/**
+ * The requesting site's host (without a leading `www.`) when a message to
+ * sign does not name it, else null. A signature over text that names no
+ * site can be replayed to any service that accepts the same text. The host
+ * counts as named only as a whole domain: not inside a longer one such as
+ * `myapp.com` for `app.com` or `app.com.evil.net`. Null when the origin
+ * has no host.
+ */
+export function unnamedSiteHost(message: string, origin: string): string | null {
+  let host: string
+  try {
+    host = new URL(origin).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return null
+  }
+  if (!host) return null
+  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const named = new RegExp(`(?<![a-z0-9.-])(?:www\\.)?${escaped}(?![a-z0-9-]|\\.[a-z0-9])`, 'i')
+  return named.test(message) ? null : host
+}
+
 export interface DecodedCallView {
   contract: string
   method: string
   args: Array<{ name: string; parts: MessageSegment[] }>
+  /** Hidden code points across all arguments, not counting line break labels. */
+  hiddenCharCount: number
 }
 
-// Argument values come from the dApp, so they are split into segments the
-// same way as a signed message: invisible and reordering code points show as
-// U+XXXX labels.
+/**
+ * `text` as display segments: hidden code points as U+XXXX labels and runs
+ * of 3 or more line breaks as `N line breaks` labels. The count covers the
+ * hidden code points only.
+ */
+function labelledText(text: string): { parts: MessageSegment[]; hiddenCharCount: number } {
+  const segments = messageSegments(text)
+  return {
+    parts: labelLineBreakRuns(segments).segments,
+    hiddenCharCount: segments.filter((part) => part.hidden).length,
+  }
+}
+
+// Argument values come from the dApp, so they are labelled the same way as
+// a signed message.
 export function decodedCallView(toAddress: string, data: Uint8Array): DecodedCallView | null {
   const call = decodeContractCall(toAddress, data)
   if (!call) return null
+  const args = call.args.map((arg) => ({ name: arg.name, ...labelledText(arg.value) }))
   return {
     ...call,
-    args: call.args.map((arg) => ({ name: arg.name, parts: messageSegments(arg.value) })),
+    args,
+    hiddenCharCount: args.reduce((sum, arg) => sum + arg.hiddenCharCount, 0),
   }
 }
 
@@ -149,7 +187,8 @@ function prettyJsonObject(text: string): string | null {
 /**
  * The readable form of a send's `data`, or null when the data is not text
  * to show: empty, an embedded contract destination (a contract call) or
- * not well-formed UTF-8. Hidden code points show as U+XXXX labels.
+ * not well-formed UTF-8. Hidden code points show as U+XXXX labels and
+ * runs of 3 or more line breaks as `N line breaks` labels.
  */
 export function dataTextView(toAddress: string, data: Uint8Array): DataTextView | null {
   if (data.length === 0 || isEmbeddedContract(toAddress)) return null
@@ -160,10 +199,5 @@ export function dataTextView(toAddress: string, data: Uint8Array): DataTextView 
     return null
   }
   const pretty = prettyJsonObject(text)
-  const parts = messageSegments(pretty ?? text)
-  return {
-    parts,
-    json: pretty !== null,
-    hiddenCharCount: parts.filter((part) => part.hidden).length,
-  }
+  return { ...labelledText(pretty ?? text), json: pretty !== null }
 }

@@ -13,6 +13,22 @@ export function observeBox(box: HTMLElement, onChange: () => void): () => void {
   return () => observer.disconnect()
 }
 
+// Display scaling such as 125% or 150% leaves scrollTop fractional, so a
+// box scrolled all the way down can stop short of scrollHeight by more
+// than a pixel.
+export const SCROLL_END_SLACK_PX = 3
+
+/** Whether the box's text overflows it, and whether its end is in view. */
+export function scrollState(el: Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight'>): {
+  overflows: boolean
+  atEnd: boolean
+} {
+  const overflows = el.scrollHeight > el.clientHeight + 1
+  const atEnd =
+    !overflows || el.scrollTop + el.clientHeight >= el.scrollHeight - SCROLL_END_SLACK_PX
+  return { overflows, atEnd }
+}
+
 /**
  * Tracks a scrollable text box on an approval screen. `onUnread(true)` is
  * reported while the text overflows the box and the user has not scrolled to
@@ -28,18 +44,31 @@ export function useScrollGate(
 
   function measure(): void {
     const el = box.value
-    if (!el) return
-    overflows.value = el.scrollHeight > el.clientHeight + 1
-    atEnd.value = !overflows.value || el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+    // No box on screen leaves nothing unread.
+    const state = el ? scrollState(el) : { overflows: false, atEnd: true }
+    overflows.value = state.overflows
+    atEnd.value = state.atEnd
   }
 
   const unread = computed(() => overflows.value && !atEnd.value)
   watch(unread, (value) => onUnread(value), { immediate: true })
   let stopObserving: () => void = () => {}
+  // Follows the element, since a box behind a v-if can mount after the
+  // screen does. A box that stops overflowing opens the gate; one that
+  // starts closes it.
+  watch(
+    box,
+    (el) => {
+      stopObserving()
+      stopObserving = el ? observeBox(el, measure) : () => {}
+      measure()
+    },
+    { flush: 'post', immediate: true }
+  )
   onMounted(() => {
     void nextTick(measure)
-    // A box that stops overflowing opens the gate; one that starts closes it.
-    if (box.value) stopObserving = observeBox(box.value, measure)
+    // Line heights change once web fonts finish loading.
+    void document.fonts?.ready.then(measure)
   })
   onBeforeUnmount(() => {
     stopObserving()

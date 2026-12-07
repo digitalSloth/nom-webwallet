@@ -99,7 +99,7 @@ Zenon requires Proof-of-Work to produce a block's nonce when the sending account
 
 ## Composables
 
-`src/core/composables/` contains one composable per service plus a few helpers. The exported set (`src/core/composables/index.ts`): `useWallet`, `useAccount`, `useNetwork`, `useNodes`, `useTransaction`, `usePlasma`, `useStake`, `useRewards`, `usePillar`, `useToken`, `useStorage`, and `runActivity` (from `useActivity`), along with the formatter utilities.
+`src/core/composables/` contains one composable per service plus a few helpers. The exported set (`src/core/composables/index.ts`): `useWallet`, `useAccount`, `useNetwork`, `useNodes`, `useTransaction`, `usePlasma`, `useStake`, `useRewards`, `usePillar`, `useToken`, the dApp and WalletConnect composables (`useDappApprovals`, `useWalletConnect`), the send-tracking composables (`useTxTracker`, `useInterruptedSends`), and `runActivity` (from `useActivity`), along with the formatter utilities.
 
 The composables use a **module-level singleton** pattern. Reactive state (`ref`/`computed`) is declared at module scope — _outside_ the exported function — so every component that calls e.g. `useWallet()` shares the same state rather than getting its own copy. The function body wires up the methods and returns them. `useWallet` also caches a one-time `loadPromise` so the router guard and the app shell don't each trigger a separate initial load on startup.
 
@@ -135,12 +135,25 @@ Key material is handled by the SDK's `KeyStore` / `KeyFile` types:
 - **Persist**: `WalletService.saveWallet` calls `KeyFile.setPassword(password)` then `keyFile.encrypt(keyStore)`, storing only the encrypted result as `encryptedKeyFile`. The encrypted structure (`KeyFileEncryptedData` in `src/types/wallet.ts`) records an Argon2-based KDF and cipher parameters. **Private keys are never persisted in plaintext.**
 - **Unlock**: `KeyFile.setPassword(password)` + `keyFile.decrypt(encryptedKeyFile)` yields a `KeyStore`, which is handed to the session manager.
 - **Change password**: `WalletService.changePassword` decrypts with the current password, re-encrypts the same `KeyStore` with the new one and replaces only that wallet's `encryptedKeyFile` (compare-and-swap). Unlocked sessions are unaffected.
-- **Restore**: `WalletService.restoreWallet` imports a phrase. When a wallet with the phrase's base address already exists, it replaces that wallet's `encryptedKeyFile` with one under the new password (name, accounts and labels stay), makes it the active wallet and unlocks it. The target is found only from the phrase, so a key file cannot be replaced without that wallet's phrase. Only the extension calls it.
+- **Restore**: `WalletService.restoreWallet` imports a phrase. When a wallet with the phrase's base address already exists, it replaces that wallet's `encryptedKeyFile` with one under the new password (name, accounts and labels stay), makes it the active wallet and unlocks it. The target is found only from the phrase, so a key file cannot be replaced without that wallet's phrase. Like `changePassword`, it is a compare-and-swap: it re-reads the wallet list after the slow encryption, replaces only that wallet's `encryptedKeyFile`, then reads it back and fails with "changed in another window" if another window's write won. Only the extension calls it.
 - **Sign**: `WalletService.signData` resolves a `KeyPair` from an unlocked `KeyStore` and signs.
 
 `SessionManager` (`src/core/session-manager.ts`) holds unlocked `KeyStore`s in an in-memory `Map`, keyed by base address, each stamped with an `unlockedAt` time. `isUnlocked` enforces a **30-minute** timeout (`sessionTimeout = 30 * 60 * 1000`) and evicts expired sessions on access. Nothing here is persisted, so locking — or reloading the app — discards the unlocked keys. A module-level singleton `sessionManager` is exported (note: this is a plain exported instance, not a `getInstance()` accessor like the other services).
 
 In the extension, `src/core/key-cache.ts` mirrors each unlocked wallet's entropy into `chrome.storage.session` (`nom-wallet.key:<baseAddress>`, trusted contexts only), so the popup, a tab, the approval window and the WalletConnect window share one unlock. Expiry there is the auto-lock time chosen in Security (5, 15, 30 or 60 minutes of inactivity, default 30), stored in `chrome.storage.local` under `nom-wallet-auto-lock-minutes`. Entries are wiped on lock, lock all, auto-lock (page timer and `chrome.alarms`), wallet removal and the last browser window closing. Chrome clears the area when it quits. The web app keeps the in-memory behaviour above.
+
+## dApp provider and WalletConnect
+
+The extension injects `window.zenon` (`src/inpage.ts`, frozen and non-writable), which talks to the service worker router (`src/sw/router.ts`) through the content script. The worker takes the origin from Chrome's `sender.origin` and serves only http(s) origins (`isWebOrigin`). The web app supports WalletConnect only.
+
+- **Grants are per origin and per account.** A `SitePermission` (`src/core/site-permissions.ts`) records the accounts approved at connect. `znn_accounts` and `accountsChanged` share the active address only with origins approved for it, and send `[]` to the rest, so a site can't collect the addresses of accounts it was never shown. Sign and send requests for an account the origin wasn't approved for are refused with 4100 before any window opens. Connecting again with another active account adds that account to the grant.
+- **Message access** (`messageAccounts`) is a separate per-account grant for decrypting encrypted messages and inscriptions.
+- **Revoking** a site settles its queued requests with 4100 and closes its ports. Removing a wallet removes its accounts from every grant, and removing the last wallet revokes every grant.
+- **WalletConnect sessions** keep the accounts approved at pairing. `addressChange` reaches only sessions approved for the new address, and a request while another account is active is refused with 5103.
+
+### Message signing
+
+`znn_sign` signs the raw UTF-8 bytes of the message with the active account's key. The wallet doesn't add the origin, the chain or a nonce, so a signature is valid anywhere that accepts the same text. A dApp that uses signatures for login or authorization should put its domain, the chain id, a nonce and an expiry in the message, SIWE-style, and its verifier should check all four. The sign screen warns when the message doesn't name the requesting site's host.
 
 ## Routing and navigation guards
 
@@ -192,8 +205,8 @@ A global `beforeEach` guard calls `wallet.ensureLoaded()` (the guard can run bef
 ## Entry points
 
 - **`src/apps/web/main.ts`** (loaded by `index.html`) and **`src/apps/extension/main.ts`** (loaded by `popup.html`) — the web app and extension popup entries. Each mounts its own root layout (`WebApp.vue`, `ExtensionApp.vue`) with its own router (web history, hash history) through `bootstrapApp` in `src/app-shell/bootstrap.ts`, which installs `Buffer` on `globalThis` for the SDK and registers a global Vue `errorHandler` that surfaces uncaught errors via a toast. `WebApp.vue` renders `SmallLayout` or `WebLayout` by `layoutFor`, calls `useWebShell()` for startup loading, watchers, the web host (`provideWebHost`; `requestUnlock` moves to the page and the lock gate asks for the password) and the resize fallback, calls `useWebSession()` for the lock gate, and mounts `DappRequestDialog` and `NetworkLinkDialog`. `ExtensionApp.vue` calls `useExtensionShell()` instead, which loads startup data, provides the small-app host (`provideExtensionHost`; its `requestUnlock` routes to the Locked screen) and watches for locks. The extension's pages live in `src/apps/small/` except Locked and WalletConnectWindow.
-- **`src/background.ts`** — the extension's MV3 service worker. It is currently a minimal stub: an `onInstalled` listener and a no-op `onMessage` handler. Wallet storage in the extension is accessed directly via `chrome.storage.local` from the popup context, not proxied through the worker.
-- **`manifest.json`** — MV3 manifest. Requests only the `storage` permission; the popup is `popup.html`; the background `service_worker` is `src/background.ts` (module type).
+- **`src/background.ts`**: the extension's MV3 service worker. It loads the dApp provider router (`src/sw/router.ts`), the public-state broadcaster, and the side panel and approval inbox modules. It rejects a closed window's pending approvals, locks when the last extension window closes, and restricts `chrome.storage.local` to trusted contexts so the content scripts can't read it. Pages read and write wallet storage directly through `chrome.storage.local`, not through the worker.
+- **`manifest.json`**: MV3 manifest, minimum Chrome 116. Permissions are `storage`, `alarms` and `sidePanel`. The action popup is `popup.html`, the side panel `sidepanel.html`, and the `service_worker` is `src/background.ts` (module type). Two content scripts inject the in-page provider (`src/inpage.ts`) and relay it to the worker (`src/content-script.ts`).
 
 ## Configuration
 
@@ -202,7 +215,6 @@ Shared constants live in `src/config.ts` — the default node URL (`wss://node.z
 ## Conventions
 
 - **No semicolons, single quotes, 100-char width** (`.prettierrc.json`).
-- **Validation** uses Vitest for focused `SessionManager` unit coverage (`npm test`), strict
-  TypeScript (`npm run typecheck`), and ESLint (`npm run lint`).
+- **Validation**: the Vitest unit suite (`npm test`) covers services, composables, the service worker and page logic kept in `.ts` modules, in Node with a fake `chrome` (`src/test/fake-chrome.ts`). Strict TypeScript (`npm run typecheck`) and ESLint (`npm run lint`, including the app-folder import boundaries) run alongside it, and CI runs all three on every PR.
 - **PascalCase** for components, **camelCase** for services and functions.
 - **No Pinia/Vuex** — shared state is the module-level reactive state inside composables.

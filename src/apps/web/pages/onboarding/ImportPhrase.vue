@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, Textarea } from 'nom-ui'
-import { CheckIcon, ClipboardPasteIcon, ShieldCheckIcon } from 'lucide-vue-next'
+import { CheckIcon, ClipboardPasteIcon, EyeIcon, ShieldCheckIcon } from 'lucide-vue-next'
 import { getSetupDraft, startImportDraft } from '@/shared/lib/create-draft'
 import { checkPhrase, phraseStatus } from '@/shared/lib/phrase'
 import OnboardingLayout from './OnboardingLayout.vue'
@@ -12,9 +12,21 @@ const router = useRouter()
 const draft = getSetupDraft()
 const text = ref(draft?.kind === 'import' ? draft.phrase : '')
 const pasteError = ref<string | null>(null)
+// Set once the page was hidden: the phrase stays covered until shown.
+const masked = ref(false)
 
 const check = computed(() => checkPhrase(text.value))
 const status = computed(() => phraseStatus(text.value))
+
+function onVisibility(): void {
+  if (document.visibilityState === 'hidden' && text.value !== '') masked.value = true
+}
+
+onMounted(() => document.addEventListener('visibilitychange', onVisibility))
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibility)
+  text.value = ''
+})
 
 async function paste(): Promise<void> {
   pasteError.value = null
@@ -52,16 +64,26 @@ function next(): void {
             Paste
           </Button>
         </div>
-        <Textarea
-          id="import-phrase"
-          v-model="text"
-          rows="4"
-          class="font-mono"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-        />
+        <div class="relative">
+          <Textarea
+            id="import-phrase"
+            v-model="text"
+            rows="4"
+            class="font-mono"
+            :class="{ 'blur-sm select-none': masked }"
+            :readonly="masked"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+          />
+          <div v-if="masked" class="absolute inset-0 flex items-center justify-center">
+            <Button type="button" variant="outline" @click="masked = false">
+              <EyeIcon />
+              Show phrase
+            </Button>
+          </div>
+        </div>
         <p v-if="pasteError" role="alert" class="text-xs text-destructive">{{ pasteError }}</p>
         <p
           v-if="status"

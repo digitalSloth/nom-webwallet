@@ -23,6 +23,17 @@
   }
 }
 
+/* Pinch zoom stays enabled, so iOS would zoom into any form field
+   under 16px on focus. Unlayered, so it wins over the text-size
+   utilities. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 /* Action popup: fixed 360×600 document so Chrome does not size the popup to
    content; the tab and window surfaces size themselves through PopupFrame. */
 html.is-extension[data-surface='popup'] body {

@@ -18,6 +18,7 @@ Add these secrets to your GitHub repository (Settings → Secrets and variables 
 2. **SSH_HOST** - Server hostname or IP address (e.g., `example.com` or `192.168.1.100`)
 3. **SSH_USER** - SSH username (e.g., `deploy` or `root`)
 4. **DEPLOY_PATH** - Deployment directory on server (e.g., `/var/www/nom-wallet`)
+5. **SSH_KNOWN_HOSTS** - The server's pinned host key. The deploy fails without it. Generate it with `ssh-keyscan -H your-server.com` from a machine you trust, and check the fingerprint against the server's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`).
 
 ### Generating SSH Key for Deployment
 
@@ -137,7 +138,7 @@ on the same origin would allow an attacker to exfiltrate the encrypted keyfile
 for offline brute-force. `nginx.conf.example` sets this policy:
 
 ```nginx
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:* https://plazma.bot https://*.walletconnect.org https://*.walletconnect.com;" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:* https://plazma.bot https://*.walletconnect.org https://*.walletconnect.com; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none';" always;
 ```
 
 Key directives:
@@ -148,6 +149,7 @@ Key directives:
 - `img-src 'self' data: https:` - Allows inline data URIs and dApp icons served over HTTPS
 - `font-src 'self' data:` - The UI fonts are bundled as `data:` URIs
 - `style-src 'self' 'unsafe-inline'` - Required for Vue/Tailwind inline styles
+- `base-uri 'none'`, `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'` - No `<base>` tag, plugins, cross-origin form posts or framing. `default-src` doesn't cover these four.
 
 Serve the wallet from the domain root: PoW loads `/pow.js` and `/pow.wasm` by absolute path. nginx 1.21 or later serves `.wasm` as `application/wasm`.
 

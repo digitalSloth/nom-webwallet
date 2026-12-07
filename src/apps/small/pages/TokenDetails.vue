@@ -54,6 +54,11 @@ function send(): void {
       <Spinner class="size-6" />
     </div>
 
+    <div v-else-if="!info && token.error.value" class="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+      <p class="text-sm text-muted-foreground">Couldn't load this token from the node.</p>
+      <Button variant="outline" @click="token.loadTokenInfo(standard)">Retry</Button>
+    </div>
+
     <div v-else-if="!info" class="flex flex-1 flex-col items-center justify-center gap-4 p-6">
       <p class="text-sm text-muted-foreground">Token not found</p>
       <Button variant="outline" @click="home">Back</Button>

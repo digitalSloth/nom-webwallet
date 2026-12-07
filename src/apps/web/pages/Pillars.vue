@@ -42,9 +42,18 @@ const UNDELEGATE_META = {
   progress: 'Undelegating',
 } as const
 
+// A failed delegation read shows a retry instead of a spinner.
+const delegationFailed = ref(false)
+let delegationLoads = 0
+
 function reload(): void {
   if (!address) return
-  void pillar.loadDelegation(address)
+  const target = address
+  const load = ++delegationLoads
+  delegationFailed.value = false
+  void pillar.loadDelegation(target).then(() => {
+    if (load === delegationLoads) delegationFailed.value = pillar.delegationFor.value !== target
+  })
   void rewards.loadRewards(address)
 }
 
@@ -196,7 +205,11 @@ async function collect(): Promise<void> {
         <span class="flex size-12 items-center justify-center rounded-lg bg-accent text-primary">
           <LandmarkIcon class="size-6" aria-hidden="true" />
         </span>
-        <div v-if="!delegationLoaded" class="flex flex-1 justify-center"><Spinner /></div>
+        <div v-if="!delegationLoaded && delegationFailed" class="flex flex-1 items-center gap-3">
+          <span class="text-sm text-muted-foreground">Couldn't load your delegation.</span>
+          <Button variant="outline" size="sm" @click="reload">Retry</Button>
+        </div>
+        <div v-else-if="!delegationLoaded" class="flex flex-1 justify-center"><Spinner /></div>
         <template v-else>
           <div class="flex flex-[1_1_200px] flex-col gap-1">
             <template v-if="delegation">

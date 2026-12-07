@@ -112,13 +112,16 @@ export function useNodes(): {
     }
   }
 
+  // Edits the stored list, not this window's copy, so a node another
+  // window saved meanwhile is kept.
   async function saveEntry(entry: NodeEntry): Promise<void> {
     if (isBuiltInNode(entry.url)) return
     const saved = { url: entry.url, chainId: entry.chainId, networkId: entry.networkId }
-    const exists = customNodes.value.some((node) => node.url === entry.url)
+    const stored = await readCustomNodes()
+    const exists = stored.some((node) => node.url === entry.url)
     const next = exists
-      ? customNodes.value.map((node) => (node.url === entry.url ? saved : node))
-      : [...customNodes.value, saved]
+      ? stored.map((node) => (node.url === entry.url ? saved : node))
+      : [...stored, saved]
     await writeCustomNodes(next)
     customNodes.value = next
   }
@@ -134,8 +137,8 @@ export function useNodes(): {
       }
     }
     if (edit.value?.url === url) edit.value = null
-    const next = customNodes.value.filter((node) => node.url !== url)
     try {
+      const next = (await readCustomNodes()).filter((node) => node.url !== url)
       await writeCustomNodes(next)
       customNodes.value = next
     } catch {

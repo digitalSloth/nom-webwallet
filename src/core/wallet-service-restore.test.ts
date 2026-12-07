@@ -244,3 +244,25 @@ describe('WalletService.restoreWallet failures', () => {
     expect(unlockSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('WalletService.importWallet', () => {
+  beforeEach(() => fromMnemonic.mockReturnValue(makeKeyStore('z1new')))
+
+  it('saves the wallet when the password meets the strength floor', async () => {
+    const wallet = await service.importWallet(PHRASE, NEXT, 'Fresh')
+
+    expect(strength).toHaveBeenCalledWith(NEXT)
+    expect(wallet.baseAddress).toBe('z1new')
+    expect(current.wallets).toHaveLength(3)
+  })
+
+  it('rejects a weak password before deriving the key or writing', async () => {
+    strength.mockResolvedValue({ meetsFloor: false })
+
+    await expect(service.importWallet(PHRASE, 'weak')).rejects.toThrow(
+      'Please choose a stronger password'
+    )
+    expect(fromMnemonic).not.toHaveBeenCalled()
+    expect(storage.set).not.toHaveBeenCalled()
+  })
+})

@@ -215,6 +215,20 @@ describe('getGenesisTime', () => {
     expect(await service.getGenesisTime()).toBe(55)
   })
 
+  it('reads the chain id after the first connection applies it', async () => {
+    const { service, ledger, ensureInitialized } = build({})
+    mocks.chainId = 1
+    ensureInitialized.mockImplementation(async () => {
+      mocks.chainId = 3
+    })
+    ledger.getMomentumsByHeight.mockResolvedValue({ list: [{ timestamp: 300 }] })
+
+    expect(await service.getGenesisTime()).toBe(300)
+    expect(await service.getGenesisTime()).toBe(300)
+
+    expect(ledger.getMomentumsByHeight).toHaveBeenCalledTimes(1)
+  })
+
   it('does not cache a node failure', async () => {
     const { service, ledger } = build({})
     ledger.getMomentumsByHeight.mockRejectedValueOnce(new Error('offline'))
@@ -223,5 +237,30 @@ describe('getGenesisTime', () => {
 
     ledger.getMomentumsByHeight.mockResolvedValueOnce({ list: [{ timestamp: 9 }] })
     expect(await service.getGenesisTime()).toBe(9)
+  })
+})
+
+describe('getAllUncollectedRewards', () => {
+  function withRewards(fail?: 'pillar' | 'sentinel' | 'stake' | 'liquidity') {
+    const { service, embedded } = build({})
+    for (const [name, source] of Object.entries(embedded)) {
+      Object.assign(source, {
+        getUncollectedReward: vi.fn(async () => {
+          if (name === fail) throw new Error('node down')
+          return { znnAmount: 1n, qsrAmount: 0n }
+        }),
+      })
+    }
+    return service
+  }
+
+  it('returns one entry per source', async () => {
+    const rewards = await withRewards().getAllUncollectedRewards('z1a')
+
+    expect(rewards.map((r) => r.type)).toEqual(['pillar', 'sentinel', 'stake', 'liquidity'])
+  })
+
+  it('rejects when one source fails instead of leaving it out', async () => {
+    await expect(withRewards('stake').getAllUncollectedRewards('z1a')).rejects.toThrow('node down')
   })
 })

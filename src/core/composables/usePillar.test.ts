@@ -80,6 +80,20 @@ describe('loadDelegation', () => {
     expect(pillar.delegationFor.value).toBe('z1a')
   })
 
+  it('leaves the delegation unloaded and sets the error when the read fails', async () => {
+    mocks.getDelegatedPillar.mockResolvedValueOnce({ name: 'Alpha', weight: 1n })
+    const pillar = usePillar()
+    await pillar.loadDelegation('z1a')
+    mocks.getDelegatedPillar.mockRejectedValueOnce(new Error('node down'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await pillar.loadDelegation('z1a')
+
+    expect(pillar.delegation.value).toBeNull()
+    expect(pillar.delegationFor.value).toBeNull()
+    expect(pillar.error.value).toBe('node down')
+  })
+
   it('keeps the newest load when an older one resolves last', async () => {
     const first = deferred<unknown>()
     mocks.getDelegatedPillar
@@ -164,13 +178,23 @@ describe('delegateToPillar', () => {
     expect(mocks.trackTransaction.mock.calls[0][0]).toBe('Delegate to Alpha')
   })
 
-  it('undelegates first without a context and delegates with one when asked to', async () => {
+  it('undelegates first, then delegates, each with its own context', async () => {
     const block = await usePillar().delegateToPillar(wallet, 'z1from', 'Beta', true, meta)
 
     expect(mocks.sendEmbeddedContractBlock).toHaveBeenCalledTimes(2)
     const [undelegateCall, delegateCall] = mocks.sendEmbeddedContractBlock.mock.calls
+    const undelegateMeta = {
+      kind: 'contract',
+      title: 'Undelegate',
+      progress: 'Removing current delegation',
+    }
     expect(undelegateCall[0]).toEqual({ block: 'undelegate' })
-    expect(undelegateCall[3]).toBeUndefined()
+    expect(undelegateCall[3]).toEqual({ ...undelegateMeta, from: 'z1from' })
+    expect(mocks.trackTransaction).toHaveBeenCalledWith(
+      'Undelegate',
+      expect.objectContaining({ hash: expect.anything() }),
+      undelegateMeta
+    )
     expect(delegateCall[0]).toEqual({ block: 'delegate:Beta' })
     expect(delegateCall[3]).toEqual({ ...(meta as object), from: 'z1from' })
     expect(block.hash.toString()).toBe('h2')

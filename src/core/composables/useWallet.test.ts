@@ -79,3 +79,67 @@ describe('useWallet.deleteWallet', () => {
     expect(recorder.removeFrom).toHaveBeenCalledWith(new Set(['z1a', 'z1b']))
   })
 })
+
+describe('useWallet.loadWalletData', () => {
+  const snapshot = (name: string) => ({
+    wallets: [{ baseAddress: name, accounts: [] }],
+    activeWallet: null,
+    activeAccount: null,
+  })
+
+  it('applies the newest read when an older one resolves last', async () => {
+    const wallet = useWallet()
+    service.getUnlockedWallets.mockReturnValue([])
+    let finishOld!: (value: unknown) => void
+    service.getSnapshot
+      .mockReturnValueOnce(new Promise((resolve) => (finishOld = resolve)))
+      .mockResolvedValueOnce(snapshot('z1new'))
+
+    const older = wallet.loadWalletData()
+    expect(await wallet.loadWalletData()).toBe(true)
+    finishOld(snapshot('z1old'))
+
+    expect(await older).toBe(true)
+    expect(wallet.wallets.value.map((w) => w.baseAddress)).toEqual(['z1new'])
+    expect(wallet.isLoading.value).toBe(false)
+  })
+
+  it('resolves an overtaken read only after the newest read applied', async () => {
+    const wallet = useWallet()
+    service.getUnlockedWallets.mockReturnValue([])
+    let finishNew!: (value: unknown) => void
+    service.getSnapshot
+      .mockResolvedValueOnce(snapshot('z1old'))
+      .mockReturnValueOnce(new Promise((resolve) => (finishNew = resolve)))
+
+    const older = wallet.loadWalletData()
+    const newer = wallet.loadWalletData()
+    let olderDone = false
+    void older.then(() => (olderDone = true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(olderDone).toBe(false)
+
+    finishNew(snapshot('z1new'))
+    await Promise.all([older, newer])
+    expect(wallet.wallets.value.map((w) => w.baseAddress)).toEqual(['z1new'])
+  })
+})
+
+describe('useWallet.ensureLoaded', () => {
+  it('reads again after a failed first load', async () => {
+    vi.resetModules()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fresh = (await import('./useWallet')).useWallet()
+    service.getUnlockedWallets.mockReturnValue([])
+    service.getSnapshot.mockClear()
+    service.getSnapshot.mockRejectedValueOnce(new Error('storage'))
+
+    await fresh.ensureLoaded()
+    expect(fresh.error.value).toBe('storage')
+    await fresh.ensureLoaded()
+    await fresh.ensureLoaded()
+
+    expect(service.getSnapshot).toHaveBeenCalledTimes(2)
+    expect(fresh.error.value).toBeNull()
+  })
+})

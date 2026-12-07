@@ -152,14 +152,23 @@ export function usePillar() {
     }
   }
 
-  // Load the pillar the address delegates to
+  // Load the pillar the address delegates to. A failed read leaves the
+  // delegation unloaded and sets `error`; it never reads as no delegation.
   async function loadDelegation(address: string) {
     const load = ++latestDelegationLoad
-    const info = await AccountService.getInstance().getDelegatedPillar(address)
-    // A newer load owns the state; an older response must not overwrite it.
-    if (load !== latestDelegationLoad) return
-    delegation.value = info?.name ? { name: info.name, weight: info.weight.toString() } : null
-    delegationFor.value = address
+    try {
+      const info = await AccountService.getInstance().getDelegatedPillar(address)
+      // A newer load owns the state; an older response must not overwrite it.
+      if (load !== latestDelegationLoad) return
+      delegation.value = info?.name ? { name: info.name, weight: info.weight.toString() } : null
+      delegationFor.value = address
+    } catch (err) {
+      if (load !== latestDelegationLoad) return
+      error.value = err instanceof Error ? err.message : 'Failed to load delegation'
+      console.error('Failed to load delegation:', err)
+      delegation.value = null
+      delegationFor.value = null
+    }
   }
 
   // Undelegate from the current pillar
@@ -239,15 +248,21 @@ export function usePillar() {
         : `Delegating to ${pillarName}`
 
       const context = meta ? { ...meta, from: accountAddress } : undefined
+      // Step 1 is its own send, so it is recorded under its own title.
+      const undelegateMeta: TxMeta | undefined = meta
+        ? { kind: 'contract', title: 'Undelegate', progress: 'Removing current delegation' }
+        : undefined
       return await runActivity(initialStep, async ({ setStep }) => {
         // First undelegate if needed
         if (shouldUndelegate) {
           const undelegateBlock = pillarService.createUndelegateBlock()
           const undelegated = await transactionService.sendEmbeddedContractBlock(
             undelegateBlock,
-            keyPair
+            keyPair,
+            undefined,
+            undelegateMeta ? { ...undelegateMeta, from: accountAddress } : undefined
           )
-          trackTransaction('Undelegate', undelegated)
+          void trackTransaction('Undelegate', undelegated, undelegateMeta)
           setStep(`Step 2/2: Delegating to ${pillarName}`)
         }
 

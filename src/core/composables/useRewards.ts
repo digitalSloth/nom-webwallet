@@ -57,6 +57,7 @@ export function useRewards() {
     if (!address) {
       rewards.value = []
       rewardsFor.value = null
+      isLoading.value = false
       return
     }
 

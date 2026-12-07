@@ -36,6 +36,7 @@ export function useAutoLock(): {
 
   async function setMinutes(value: AutoLockMinutes): Promise<void> {
     await storageService.set(STORAGE_KEY_AUTO_LOCK_MINUTES, value)
+    changed = true
     minutes.value = value
   }
 

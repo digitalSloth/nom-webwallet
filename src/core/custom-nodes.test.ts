@@ -149,3 +149,18 @@ describe('writeCustomNodes', () => {
     expect(stored).not.toBe(input)
   })
 })
+
+describe('readCustomNodes with an empty stored list', () => {
+  it.each([
+    ['an empty list', []],
+    ['an empty index-keyed object', {}],
+  ])('appends a selected custom node to %s', async (_case, empty) => {
+    persistIds(3, 3)
+    mocks.store.set(STORAGE_KEY_CUSTOM_NODES, empty)
+    mocks.store.set(STORAGE_KEY_SELECTED_NODE, 'wss://sel')
+    const expected = [{ url: 'wss://sel', chainId: 3, networkId: 3 }]
+
+    expect(await readCustomNodes()).toEqual(expected)
+    expect(mocks.store.get(STORAGE_KEY_CUSTOM_NODES)).toEqual(expected)
+  })
+})

@@ -89,3 +89,23 @@ describe('getBasicSendQuote', () => {
     await expect(service.getBasicSendQuote(ADDRESS)).rejects.toThrow('Not connected to a node')
   })
 })
+
+describe('getDelegatedPillar', () => {
+  const withPillar = (getDelegatedPillar: () => Promise<unknown>) =>
+    new AccountService({
+      getZenon: () => ({ embedded: { pillar: { getDelegatedPillar } } }) as never,
+      ensureInitialized: vi.fn(async () => {}),
+    })
+
+  it('returns null when the address delegates to no pillar', async () => {
+    expect(await withPillar(async () => null).getDelegatedPillar(ADDRESS)).toBeNull()
+  })
+
+  it('rejects when the node read fails', async () => {
+    const service = withPillar(async () => {
+      throw new Error('node down')
+    })
+
+    await expect(service.getDelegatedPillar(ADDRESS)).rejects.toThrow('node down')
+  })
+})

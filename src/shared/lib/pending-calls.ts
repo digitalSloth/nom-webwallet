@@ -13,13 +13,17 @@ function change(update: (next: Map<string, Pending>) => void): void {
   pending.value = next
 }
 
-/** True while a call under `key` runs, or its transaction is not yet done. */
+/**
+ * True while a call under `key` runs, or its transaction is not yet done.
+ * A send's tracker entry exists before its call returns, so a hash with no
+ * entry was never tracked and does not hold the key.
+ */
 export function isPending(key: string): boolean {
   const value = pending.value.get(key)
   if (value === undefined) return false
   if (value === 'running' || value === 'unknown') return true
   const entry = useTrackedTransactions().get(value.hash)
-  return entry === null || !entry.done
+  return entry !== null && !entry.done
 }
 
 /** Marks `key` running. False when `key` is already pending: the caller must not send. */

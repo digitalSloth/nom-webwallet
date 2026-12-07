@@ -72,8 +72,12 @@ export function useTransaction() {
     meta?: TxMeta,
     beforePublish?: () => unknown
   ): Promise<AccountBlockTemplate> {
-    isReceiving.value = true
-    error.value = null
+    // A background receive (auto-receive) leaves the shared UI state alone.
+    const shared = !meta?.background
+    if (shared) {
+      isReceiving.value = true
+      error.value = null
+    }
 
     try {
       // Get keyStore
@@ -104,10 +108,10 @@ export function useTransaction() {
         return block
       })
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to receive transaction'
+      if (shared) error.value = err instanceof Error ? err.message : 'Failed to receive transaction'
       throw err
     } finally {
-      isReceiving.value = false
+      if (shared) isReceiving.value = false
     }
   }
 

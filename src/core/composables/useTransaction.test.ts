@@ -84,6 +84,39 @@ describe('useTransaction.receiveTransaction', () => {
     )
   })
 
+  it('leaves the shared state alone for a background receive', async () => {
+    attach(false)
+    let finish!: (block: unknown) => void
+    mocks.receiveTransaction.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const transaction = useTransaction()
+    transaction.error.value = null
+    const background = { kind: 'receive', title: 'Auto-receive', background: true } as never
+
+    const running = transaction.receiveTransaction(wallet, 'z1from', 'hash1', background)
+    expect(transaction.isReceiving.value).toBe(false)
+    finish({ hash: { toString: () => 'h' } })
+    await running
+
+    mocks.receiveTransaction.mockRejectedValueOnce(new Error('refused'))
+    await expect(
+      transaction.receiveTransaction(wallet, 'z1from', 'hash2', background)
+    ).rejects.toThrow('refused')
+    expect(transaction.error.value).toBeNull()
+  })
+
+  it('sets the shared state for a receive the user started', async () => {
+    attach(false)
+    const transaction = useTransaction()
+    mocks.receiveTransaction.mockRejectedValueOnce(new Error('refused'))
+
+    const running = transaction.receiveTransaction(wallet, 'z1from', 'hash1')
+    expect(transaction.isReceiving.value).toBe(true)
+    await expect(running).rejects.toThrow('refused')
+
+    expect(transaction.error.value).toBe('refused')
+    expect(transaction.isReceiving.value).toBe(false)
+  })
+
   it('rejects with the locked message and never receives when the session has expired', async () => {
     attach(true)
 

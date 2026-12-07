@@ -31,7 +31,8 @@ function isId(value: unknown): value is number {
  * Reads the custom node list. chrome.storage keeps a Vue reactive array as
  * an object keyed by index, so both shapes come back as a list. A list of
  * bare URLs (the earlier format) takes the chain and network ID the wallet
- * is running on, and is written back once in the entry format.
+ * is running on, and is written back once in the entry format. A missing,
+ * empty or bare-URL list also gains the selected node when it is custom.
  */
 export async function readCustomNodes(): Promise<NodeEntry[]> {
   const stored = await storageService.get<unknown>(STORAGE_KEY_CUSTOM_NODES)
@@ -56,8 +57,9 @@ export async function readCustomNodes(): Promise<NodeEntry[]> {
     }
   }
 
+  const empty = stored === undefined || (typeof stored === 'object' && values.length === 0)
   let appended = false
-  if (hadString || stored === null || stored === undefined) {
+  if (hadString || empty) {
     const selected = await storageService.get<unknown>(STORAGE_KEY_SELECTED_NODE)
     if (
       typeof selected === 'string' &&

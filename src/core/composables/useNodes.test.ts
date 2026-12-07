@@ -236,6 +236,18 @@ describe('useNodes select and remove', () => {
     expect(nodes.rows.value.map((r) => r.url)).not.toContain(A.url)
   })
 
+  it('removes from the stored list and keeps a node another window saved', async () => {
+    const other = { url: 'wss://other.example:1', chainId: 1, networkId: 1 }
+    mocks.readCustomNodes.mockResolvedValue([A])
+    await nodes.load()
+    mocks.readCustomNodes.mockResolvedValue([A, other])
+
+    await nodes.remove(A.url)
+
+    expect(mocks.writeCustomNodes).toHaveBeenCalledWith([other])
+    expect(nodes.rows.value.map((r) => r.url)).toContain(other.url)
+  })
+
   it('keeps the node when the switch fails', async () => {
     mocks.readCustomNodes.mockResolvedValue([A])
     await nodes.load()
@@ -263,6 +275,17 @@ describe('useNodes saveEntry', () => {
   it('skips built-in nodes', async () => {
     await nodes.saveEntry(MAINNET)
     expect(mocks.writeCustomNodes).not.toHaveBeenCalled()
+  })
+
+  it('keeps a node another window saved after this one loaded', async () => {
+    const other = { url: 'wss://other.example:1', chainId: 1, networkId: 1 }
+    await nodes.load()
+    mocks.readCustomNodes.mockResolvedValue([other])
+
+    await nodes.saveEntry(A)
+
+    expect(mocks.writeCustomNodes).toHaveBeenCalledWith([other, A])
+    expect(nodes.rows.value.map((r) => r.url)).toEqual(expect.arrayContaining([other.url, A.url]))
   })
 
   it('throws when the write fails and leaves the list unchanged', async () => {

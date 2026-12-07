@@ -115,15 +115,10 @@ export class AccountService extends ChainService {
     return await this.zenon.ledger.getAccountBlocksByHeight(addr, height, count)
   }
 
-  // Get delegated pillar information
+  // Delegated pillar; null only when the address delegates to none. Errors throw.
   async getDelegatedPillar(address: string): Promise<DelegationInfo | null> {
     await this.ensureInitialized()
     const addr = Address.parse(address)
-    try {
-      return await this.zenon.embedded.pillar.getDelegatedPillar(addr)
-    } catch (e) {
-      console.error('Failed to get delegated pillar:', e)
-      return null
-    }
+    return await this.zenon.embedded.pillar.getDelegatedPillar(addr)
   }
 }

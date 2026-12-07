@@ -28,6 +28,7 @@ export function useStake() {
     if (!address) {
       stakeEntries.value = []
       stakeEntriesFor.value = null
+      isLoading.value = false
       return
     }
 

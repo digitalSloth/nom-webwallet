@@ -14,6 +14,8 @@ const error = ref<string | null>(null)
 // Cached one-time initial load — shared so the router guard and the app shell
 // don't each trigger a separate load on startup.
 let loadPromise: Promise<boolean> | null = null
+let latestLoad = 0
+let latestResult: Promise<boolean> = Promise.resolve(true)
 
 // Computed
 const isActiveWalletUnlocked = computed(() => {
@@ -28,13 +30,23 @@ export function useWallet() {
   // Load all wallet data
   // Resolves true when the storage read succeeded, false when it failed.
   // Callers that must know their own call's outcome read this, not the
-  // shared `error` ref, which a concurrent load resets.
-  async function loadWalletData(): Promise<boolean> {
+  // shared `error` ref, which a concurrent load resets. A load that a newer
+  // one overtook applies nothing and resolves with the newest load, so the
+  // state a caller reads afterwards is never older than its own read.
+  function loadWalletData(): Promise<boolean> {
+    const load = ++latestLoad
+    const result = readWalletData(load)
+    latestResult = result
+    return result
+  }
+
+  async function readWalletData(load: number): Promise<boolean> {
     isLoading.value = true
     error.value = null
 
     try {
       const snapshot = await walletService.getSnapshot()
+      if (load !== latestLoad) return latestResult
 
       wallets.value = snapshot.wallets
       activeWallet.value = snapshot.activeWallet
@@ -42,18 +54,21 @@ export function useWallet() {
       unlockedWallets.value = walletService.getUnlockedWallets()
       return true
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to load wallet data'
       console.error('Failed to load wallet data:', err)
+      if (load !== latestLoad) return latestResult
+      error.value = err instanceof Error ? err.message : 'Failed to load wallet data'
       return false
     } finally {
-      isLoading.value = false
+      if (load === latestLoad) isLoading.value = false
     }
   }
 
-  // Load wallet data once; subsequent callers reuse the same promise.
+  // Load wallet data once; subsequent callers reuse the same promise, and a
+  // failed load is dropped so the next call reads again.
   // Lets the router guard read accurate state even on a hard refresh.
   async function ensureLoaded(): Promise<void> {
-    await (loadPromise ??= loadWalletData())
+    const attempt = (loadPromise ??= loadWalletData())
+    if (!(await attempt) && loadPromise === attempt) loadPromise = null
   }
 
   // Import wallet from mnemonic

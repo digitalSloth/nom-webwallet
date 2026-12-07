@@ -47,18 +47,6 @@ export class TokenService extends ChainService {
     return TokenService.instance
   }
 
-  // Get token information by ZTS
-  async getTokenByZts(tokenStandard: string): Promise<Token | null> {
-    await this.ensureInitialized()
-    try {
-      const zts = TokenStandard.parse(tokenStandard)
-      return await this.zenon.embedded.token.getByZts(zts)
-    } catch (error) {
-      console.error('Failed to get token info:', error)
-      return null
-    }
-  }
-
   // Tokens issued by an address
   async getByOwner(
     address: string,

@@ -149,6 +149,20 @@ describe('loadRewards', () => {
     expect(rewards.error.value).toBeNull()
   })
 
+  it('stops loading when the address is cleared during a load', async () => {
+    const first = deferred<unknown[]>()
+    mocks.getAllUncollectedRewards.mockReturnValueOnce(first.promise)
+    const rewards = useRewards()
+
+    const a = rewards.loadRewards('z1a')
+    expect(rewards.isLoading.value).toBe(true)
+    await rewards.loadRewards(null)
+    first.resolve([reward('pillar', 1n)])
+    await a
+
+    expect(rewards.isLoading.value).toBe(false)
+  })
+
   it('drops a response that lands after the address was cleared', async () => {
     const first = deferred<unknown[]>()
     mocks.getAllUncollectedRewards.mockReturnValueOnce(first.promise)

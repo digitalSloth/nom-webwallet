@@ -96,6 +96,20 @@ describe('loadStakeEntries', () => {
     expect(stake.stakeEntries.value).toEqual([{ id: 'b' }])
   })
 
+  it('stops loading when the address is cleared during a load', async () => {
+    const first = deferred<{ list: unknown[] }>()
+    mocks.getStakeEntries.mockReturnValueOnce(first.promise)
+    const stake = useStake()
+
+    const a = stake.loadStakeEntries('z1a')
+    expect(stake.isLoading.value).toBe(true)
+    await stake.loadStakeEntries('')
+    first.resolve({ list: [{ id: 'a' }] })
+    await a
+
+    expect(stake.isLoading.value).toBe(false)
+  })
+
   it('ignores an older failure after a newer load', async () => {
     const first = deferred<{ list: unknown[] }>()
     mocks.getStakeEntries

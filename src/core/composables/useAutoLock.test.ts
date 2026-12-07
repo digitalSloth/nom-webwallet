@@ -98,6 +98,26 @@ describe('useAutoLock', () => {
     expect(minutes.value).toBe(5)
   })
 
+  it('keeps a value set while the first read is pending', async () => {
+    await load(60, false)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const get = env.local.get.bind(env.local)
+    vi.spyOn(env.local, 'get').mockImplementation(async (keys) => {
+      const before = await get(keys)
+      await gate
+      return before
+    })
+    const { minutes, setMinutes } = useAutoLock()
+    await settleStorage()
+
+    await setMinutes(5)
+    release()
+    await settleStorage()
+
+    expect(minutes.value).toBe(5)
+  })
+
   it('subscribes one listener however often it is called', async () => {
     await load()
 

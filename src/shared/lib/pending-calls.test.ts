@@ -49,15 +49,21 @@ describe('settlePending', () => {
     expect(pending.claimPending('k')).toBe(false)
   })
 
-  it('keeps a hash pending while the node does not show the effect', () => {
+  it('keeps a hash pending while its tracker entry is not done', () => {
+    pending.claimPending('k')
+    tracked.entries.set('h1', { done: false })
+    pending.settlePending('k', { hash: 'h1' })
+
+    expect(pending.isPending('k')).toBe(true)
+    expect(pending.claimPending('k')).toBe(false)
+  })
+
+  it('releases a hash the tracker never recorded', () => {
     pending.claimPending('k')
     pending.settlePending('k', { hash: 'h1' })
 
-    // no tracker entry yet
-    expect(pending.isPending('k')).toBe(true)
-    // tracker entry exists but is not done
-    tracked.entries.set('h1', { done: false })
-    expect(pending.claimPending('k')).toBe(false)
+    expect(pending.isPending('k')).toBe(false)
+    expect(pending.claimPending('k')).toBe(true)
   })
 
   it('releases a hash once its tracker entry is done', () => {
@@ -72,7 +78,11 @@ describe('settlePending', () => {
 
 describe('runPending', () => {
   it('runs once, returns the block and holds the key until the tracker is done', async () => {
-    const run = vi.fn(async () => block('h1'))
+    // The send starts tracking its block before it returns.
+    const run = vi.fn(async () => {
+      tracked.entries.set('h1', { done: false })
+      return block('h1')
+    })
 
     const result = await pending.runPending('k', run)
 

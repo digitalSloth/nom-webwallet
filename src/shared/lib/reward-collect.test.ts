@@ -6,7 +6,8 @@ const trackedEntries = vi.hoisted(() => ({ value: [] as unknown[] }))
 const listeners = new Set<(tx: { address: string }) => void>()
 
 vi.mock('@/core/composables/useTxTracker', () => ({
-  useTrackedTransactions: () => ({ get: () => null, entries: trackedEntries }),
+  // Every published collect is tracked and still running.
+  useTrackedTransactions: () => ({ get: () => ({ done: false }), entries: trackedEntries }),
   onTxProgress: (listener: (tx: { address: string }) => void) => {
     listeners.add(listener)
     return () => listeners.delete(listener)

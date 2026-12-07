@@ -29,10 +29,32 @@ function open(): Promise<IDBDatabase> {
   })
 }
 
-/** IndexedDB store. Opens on first use; every call runs its transaction in call order. */
+/**
+ * IndexedDB store. Opens on first use; every call runs its transaction in
+ * call order. A failed open, a closed connection or a version change drops
+ * the connection, so the next call opens a new one.
+ */
 export function openSendRecordStore(): SendRecordStore {
   let db: Promise<IDBDatabase> | null = null
-  const database = (): Promise<IDBDatabase> => (db ??= open())
+  const database = (): Promise<IDBDatabase> => {
+    if (db) return db
+    const opening = open().then((conn) => {
+      const forget = () => {
+        if (db === opening) db = null
+      }
+      conn.onclose = forget
+      conn.onversionchange = () => {
+        conn.close()
+        forget()
+      }
+      return conn
+    })
+    opening.catch(() => {
+      if (db === opening) db = null
+    })
+    db = opening
+    return opening
+  }
 
   // The transaction is created synchronously after the shared open promise
   // resolves, so transactions start in the order the methods were called.

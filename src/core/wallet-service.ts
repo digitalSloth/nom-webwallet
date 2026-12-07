@@ -52,6 +52,9 @@ export class WalletService {
 
   // Import wallet from mnemonic
   async importWallet(mnemonic: string, password: string, name?: string): Promise<Wallet> {
+    if (!(await estimatePasswordStrength(password)).meetsFloor) {
+      throw new Error('Please choose a stronger password')
+    }
     const keyStore = KeyStore.fromMnemonic(mnemonic)
     return await this.saveWallet(keyStore, password, name || 'Imported Wallet')
   }

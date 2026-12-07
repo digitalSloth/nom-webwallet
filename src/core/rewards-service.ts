@@ -89,10 +89,11 @@ export class RewardsService extends ChainService {
 
   /** Unix seconds of momentum 1, read once per configured chain id. */
   async getGenesisTime(): Promise<number> {
+    // The first connection applies the persisted chain id, so read it after.
+    await this.ensureInitialized()
     const chainId = Zenon.getChainIdentifier()
     const cached = this.genesisByChain.get(chainId)
     if (cached !== undefined) return cached
-    await this.ensureInitialized()
     const list = await this.zenon.ledger.getMomentumsByHeight(1, 1)
     const timestamp = list.list?.[0]?.timestamp
     if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) {
@@ -110,34 +111,26 @@ export class RewardsService extends ChainService {
     const rewards: RewardInfo[] = []
 
     for (const type of rewardTypes) {
-      const reward = await this.getUncollectedReward(address, type)
-      if (reward) {
-        rewards.push({ type, reward })
-      }
+      rewards.push({ type, reward: await this.getUncollectedReward(address, type) })
     }
 
     return rewards
   }
 
-  // Get uncollected reward for a specific type
-  async getUncollectedReward(address: string, type: RewardType): Promise<UncollectedReward | null> {
+  // Uncollected reward of one type. Errors throw.
+  async getUncollectedReward(address: string, type: RewardType): Promise<UncollectedReward> {
     await this.ensureInitialized()
     const addr = Address.parse(address)
 
-    try {
-      switch (type) {
-        case 'pillar':
-          return await this.zenon.embedded.pillar.getUncollectedReward(addr)
-        case 'sentinel':
-          return await this.zenon.embedded.sentinel.getUncollectedReward(addr)
-        case 'stake':
-          return await this.zenon.embedded.stake.getUncollectedReward(addr)
-        case 'liquidity':
-          return await this.zenon.embedded.liquidity.getUncollectedReward(addr)
-      }
-    } catch (e) {
-      console.error(`Failed to get ${type} uncollected reward:`, e)
-      return null
+    switch (type) {
+      case 'pillar':
+        return await this.zenon.embedded.pillar.getUncollectedReward(addr)
+      case 'sentinel':
+        return await this.zenon.embedded.sentinel.getUncollectedReward(addr)
+      case 'stake':
+        return await this.zenon.embedded.stake.getUncollectedReward(addr)
+      case 'liquidity':
+        return await this.zenon.embedded.liquidity.getUncollectedReward(addr)
     }
   }
 

@@ -266,6 +266,45 @@ describe('approval inbox side panel entries', () => {
   })
 })
 
+describe('undelivered outcomes', () => {
+  const HOUR = 60 * 60 * 1000
+
+  function outcomeIds(): string[] {
+    const stored = (env.session.data[OUTCOMES_KEY] ?? []) as { id: string }[]
+    return stored.map((o) => o.id)
+  }
+
+  it('drops the outcomes of a closed tab and keeps the others', async () => {
+    await inbox.addToInbox(entry('ip:a', { tabId: 5 }))
+    await inbox.addToInbox(entry('ip:b', { tabId: 6, origin: 'https://other.example' }))
+    await inbox.settle('ip:a', { result: 'z1account' })
+    await inbox.settle('ip:b', { result: 'z1account' })
+
+    await inbox.dropOutcomesForTab(5)
+
+    expect(outcomeIds()).toEqual(['ip:b'])
+    expect(await inbox.isTracked('ip:a')).toBe(false)
+  })
+
+  it('prunes an undelivered outcome an hour after it settled', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    await inbox.addToInbox(entry('ip:old', { tabId: 5 }))
+    await inbox.settle('ip:old', { result: 'z1account' })
+
+    now.mockReturnValue(1_000_000 + HOUR - 1)
+    await inbox.addToInbox(entry('ip:mid', { tabId: 6, origin: 'https://other.example' }))
+    await inbox.settle('ip:mid', { result: 'z1account' })
+    expect(outcomeIds()).toEqual(['ip:old', 'ip:mid'])
+
+    now.mockReturnValue(1_000_000 + HOUR)
+    await inbox.addToInbox(entry('ip:new', { tabId: 7, origin: 'https://third.example' }))
+    await inbox.settle('ip:new', { result: 'z1account' })
+
+    expect(outcomeIds()).toEqual(['ip:mid', 'ip:new'])
+    now.mockRestore()
+  })
+})
+
 describe('rebindConnect', () => {
   const STORED = 'z1stored'
   const HIDDEN = 'z1hidden'

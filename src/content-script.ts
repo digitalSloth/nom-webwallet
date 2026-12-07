@@ -23,6 +23,10 @@ import type {
  */
 const TARGET_CONTENT_SCRIPT = 'znn-contentscript'
 const TARGET_INPAGE = 'znn-inpage'
+// The bridge posts only to this window, so each message names its origin.
+// A sandboxed frame's opaque origin ('null') cannot be named and falls
+// back to '*'; both ends still check event.source.
+const TARGET_ORIGIN = window.location.origin === 'null' ? '*' : window.location.origin
 const PROVIDER_PORT_NAME = 'znn-provider'
 const PROVIDER_MESSAGE_CHANNEL = 'znn-provider'
 const ZNN_IS_GRANTED = 'znn_isGranted'
@@ -58,7 +62,7 @@ let closedByUs = false
 
 function replyToPage(pageId: string, result: unknown, error: InpageResponseMessage['error']): void {
   const reply: InpageResponseMessage = { target: TARGET_INPAGE, id: pageId, result, error }
-  window.postMessage(reply, '*')
+  window.postMessage(reply, TARGET_ORIGIN)
 }
 
 function forwardEvent(message: PortEventMessage): void {
@@ -68,7 +72,7 @@ function forwardEvent(message: PortEventMessage): void {
     name: message.name,
     data: message.data,
   }
-  window.postMessage(forwarded, '*')
+  window.postMessage(forwarded, TARGET_ORIGIN)
 }
 
 function handlePortMessage(message: PortMessageFromWorker): void {

@@ -173,8 +173,9 @@ export function sealMessage(args: {
 
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES))
 
-  const key = boxKey(args.ownSeed, args.counterpartyPublicKey)
+  let key: Uint8Array | null = null
   try {
+    key = boxKey(args.ownSeed, args.counterpartyPublicKey)
     const boxed = xsalsa20poly1305(key, nonce).encrypt(padded)
     const envelope = new Uint8Array(MESSAGE_OVERHEAD - TAG_BYTES + boxed.length)
     envelope.set(MESSAGE_MARKER, 0)
@@ -183,7 +184,9 @@ export function sealMessage(args: {
     envelope.set(boxed, MESSAGE_MARKER.length + 1 + NONCE_BYTES)
     return envelope
   } finally {
-    key.fill(0)
+    key?.fill(0)
+    padded.fill(0)
+    body.fill(0)
   }
 }
 
@@ -249,11 +252,12 @@ export function openMessage(args: {
   const reader = args.outgoing ? args.counterpartyPublicKey : args.ownPublicKey
 
   let key: Uint8Array | null = null
+  let padded: Uint8Array | null = null
   try {
     key = boxKey(args.ownSeed, args.counterpartyPublicKey)
     const nonceAt = MESSAGE_MARKER.length + 1
     const nonce = envelope.subarray(nonceAt, nonceAt + NONCE_BYTES)
-    const padded = xsalsa20poly1305(key, nonce).decrypt(envelope.subarray(nonceAt + NONCE_BYTES))
+    padded = xsalsa20poly1305(key, nonce).decrypt(envelope.subarray(nonceAt + NONCE_BYTES))
     const length = unpaddedLength(padded)
     if (length < 0) return UNREADABLE
     return parseContent(padded.subarray(0, length), sortsBelow(writer, reader))
@@ -261,6 +265,7 @@ export function openMessage(args: {
     return UNREADABLE
   } finally {
     key?.fill(0)
+    padded?.fill(0)
   }
 }
 

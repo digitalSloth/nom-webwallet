@@ -147,10 +147,15 @@ export const SESSION_KEY_OUTCOMES = 'nom-wallet.outcomes'
 export const APPROVAL_WINDOW_IDLE_MS = 5 * 60 * 1000
 /**
  * phase 3b — approval-inbox.ts. Retention for outcomes that have already been
- * delivered, for duplicate suppression only. Undelivered outcomes are never
- * expired.
+ * delivered, for duplicate suppression only.
  */
 export const DELIVERED_OUTCOME_TTL_MS = 60 * 1000
+/**
+ * approval-inbox.ts. Retention for outcomes no frame has picked up, such as
+ * one for a frame that navigated away. Long enough for a page restored from
+ * the back/forward cache to resync.
+ */
+export const UNDELIVERED_OUTCOME_TTL_MS = 60 * 60 * 1000
 
 /** ExtensionApp.vue — the extension's WalletConnect popup window, reused across opens. */
 export const SESSION_KEY_WALLETCONNECT_WINDOW_ID = 'nom-wallet.walletConnectWindowId'

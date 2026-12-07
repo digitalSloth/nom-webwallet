@@ -26,6 +26,10 @@ import type { OpenedInscription, SealedToOpen } from '@/core/sealed-box'
  */
 const TARGET_CONTENT_SCRIPT = 'znn-contentscript'
 const TARGET_INPAGE = 'znn-inpage'
+// The bridge posts only to this window, so each message names its origin.
+// A sandboxed frame's opaque origin ('null') cannot be named and falls
+// back to '*'; both ends still check event.source.
+const TARGET_ORIGIN = window.location.origin === 'null' ? '*' : window.location.origin
 const ZNN_ACCOUNTS = 'znn_accounts'
 const ZNN_CHAIN_ID = 'znn_chainId'
 const ZNN_NODE_URL = 'znn_nodeUrl'
@@ -83,7 +87,7 @@ function call(
 
     pending.set(id, entry)
     const request: InpageRequestMessage = { target: TARGET_CONTENT_SCRIPT, id, method, params }
-    window.postMessage(request, '*')
+    window.postMessage(request, TARGET_ORIGIN)
   })
 }
 
@@ -201,10 +205,11 @@ const zenon = {
   },
 }
 
-// Defined at document_start, non-configurable and non-writable, so no later
-// page script can shadow it (§6.9, edge case 41).
+// Defined at document_start, non-configurable and non-writable, and
+// frozen, so no later page script can shadow or rewrite it (§6.9, edge
+// case 41).
 Object.defineProperty(window, 'zenon', {
-  value: zenon,
+  value: Object.freeze(zenon),
   writable: false,
   configurable: false,
 })

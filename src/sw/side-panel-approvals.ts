@@ -86,12 +86,7 @@ export async function rejectClosedPanels(): Promise<void> {
       try {
         const documentId = registry[windowId]
         if (documentId !== undefined && (await isLivePanel(documentId))) continue
-        if (documentId !== undefined) {
-          await withRegistry((current) => {
-            if (current[windowId] === documentId) delete current[windowId]
-          })
-        }
-        await rejectEntriesForPanel(Number(windowId), APPROVAL_CLOSED_ERROR)
+        await closePanelWindow(Number(windowId), documentId ?? null)
       } catch (err) {
         console.warn('Could not check a side panel.', err)
       }
@@ -132,17 +127,29 @@ function isHello(message: unknown): message is SidePanelHelloMessage {
     Number.isInteger(hello.windowId) &&
     (hello.windowId as number) >= 0 &&
     typeof hello.token === 'string' &&
-    hello.token !== ''
+    hello.token !== '' &&
+    (hello.hidden === undefined || hello.hidden === true)
   )
 }
 
-async function closePanelWindow(windowId: number, documentId?: string): Promise<void> {
-  await withRegistry((registry) => {
-    if (documentId === undefined || registry[String(windowId)] === documentId) {
+/**
+ * Closes the panel of `windowId`: drops its record and rejects its
+ * entries. `owner` is the document that closed, or null for a window
+ * that had no record. Another panel document that holds the record by
+ * then is the window's panel now: it keeps the record and shows the
+ * entries. Without `owner`, Chrome reported the window's panel closed,
+ * so any record goes.
+ */
+async function closePanelWindow(windowId: number, owner?: string | null): Promise<void> {
+  const replaced = await withRegistry((registry) => {
+    const current = registry[String(windowId)]
+    if (owner === undefined || current === owner) {
       delete registry[String(windowId)]
+      return false
     }
+    return current !== undefined
   })
-  await rejectEntriesForPanel(windowId, APPROVAL_CLOSED_ERROR)
+  if (!replaced) await rejectEntriesForPanel(windowId, APPROVAL_CLOSED_ERROR)
 }
 
 async function dropRecord(windowId: number, documentId: string): Promise<void> {
@@ -156,8 +163,10 @@ void rejectClosedPanels()
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== SIDE_PANEL_PORT_NAME) return
   // The panel sends a hello when it opens the port and again whenever its
-  // document becomes visible, because a panel hidden by switching to another
-  // panel is dropped from the registry while its port stays connected.
+  // document is shown or hidden. A hidden panel has no record while its
+  // port stays connected: Chrome keeps the document of a panel hidden by
+  // switching to another panel, and before Chrome 142 reports no close.
+  // Chrome 142+ also drops the record through sidePanel.onClosed.
   let registered: { windowId: number; documentId: string } | undefined
   let chain: Promise<unknown> = Promise.resolve()
 
@@ -176,7 +185,11 @@ chrome.runtime.onConnect.addListener((port) => {
           delete registry[String(previous.windowId)]
         }
       }
-      registry[String(greeting.windowId)] = documentId
+      // A hidden panel loses its record, so new requests go to the
+      // approval window. Its port close still rejects the entries it holds.
+      const key = String(greeting.windowId)
+      if (greeting.hidden !== true) registry[key] = documentId
+      else if (registry[key] === documentId) delete registry[key]
     })
   }
 

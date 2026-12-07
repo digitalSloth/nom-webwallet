@@ -214,10 +214,15 @@ export interface SitesRevokeMessage {
   messagesOnly?: boolean
 }
 
-/** First message on a side panel port: the hosting browser window and the panel's identity token. */
+/**
+ * First message on a side panel port: the hosting browser window and the
+ * panel's identity token. The panel re-sends it when its visibility
+ * changes, with `hidden` set while hidden.
+ */
 export interface SidePanelHelloMessage {
   windowId: number
   token: string
+  hidden?: true
 }
 
 // --- window.postMessage bridge shapes (inpage.ts ↔ content-script.ts) ---

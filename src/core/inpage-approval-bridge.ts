@@ -37,6 +37,7 @@ import {
   type ApprovalsSettleMessage,
   type InboxEntry,
   type ProviderError,
+  type SidePanelHelloMessage,
 } from './inpage-protocol'
 import {
   encryptedMessageParamsProblem,
@@ -249,9 +250,10 @@ function ensurePanelPort(windowId: number, queueRun: () => void): void {
 let visibilityWatched = false
 
 /**
- * Re-sends the hello on the live port whenever `doc` becomes visible. The
- * worker drops a panel's record when Chrome hides it for another panel, and
- * the same document keeps its port when it is shown again.
+ * Re-sends the hello on the live port whenever `doc` is shown or hidden.
+ * The worker binds new requests only to a panel whose last hello was
+ * visible. Chrome keeps a hidden panel's document and port, and before
+ * Chrome 142 it reports no close for it.
  */
 export function watchPanelVisibility(
   doc: {
@@ -262,12 +264,13 @@ export function watchPanelVisibility(
   windowId: number
 ): void {
   doc.addEventListener('visibilitychange', () => {
-    if (doc.visibilityState !== 'visible') return
     const token = ownPanelToken()
     const port = getPort()
     if (token === undefined || port === null) return
+    const hello: SidePanelHelloMessage =
+      doc.visibilityState === 'visible' ? { windowId, token } : { windowId, token, hidden: true }
     try {
-      port.postMessage({ windowId, token })
+      port.postMessage(hello)
     } catch {
       // A port that closed under us reconnects through its disconnect handler.
     }

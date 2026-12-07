@@ -205,6 +205,47 @@ describe('side panel registration', () => {
     expect(registry()).toEqual({ '202': 'panel-doc' })
   })
 
+  it('drops the record while the panel is hidden and keeps its entries', async () => {
+    env.local.data[STORAGE_KEY_SIDE_PANEL] = true
+    const { panelWindowFor } = await load()
+    const port = await openPanel()
+    seed([entry('ip:panel', { panelWindowId: 202 })])
+
+    port.receive({ ...hello(), hidden: true })
+    await settleStorage()
+
+    expect(registry()).toEqual({})
+    expect(await panelWindowFor(202)).toBeUndefined()
+    expect(inboxIds()).toEqual(['ip:panel'])
+
+    port.receive(hello())
+    await settleStorage()
+
+    expect(registry()).toEqual({ '202': 'panel-doc' })
+    expect(await panelWindowFor(202)).toBe(202)
+  })
+
+  it('keeps the record of a newer panel on a hidden hello from an older one', async () => {
+    await load()
+    const port = await openPanel('panel-a')
+    await openPanel('panel-b')
+
+    port.receive({ ...hello(202, 'panel-a'), hidden: true })
+    await settleStorage()
+
+    expect(registry()).toEqual({ '202': 'panel-b' })
+  })
+
+  it('ignores a hello whose hidden flag is not true', async () => {
+    await load()
+    const port = await openPanel()
+
+    port.receive({ ...hello(), hidden: 'yes' })
+    await settleStorage()
+
+    expect(registry()).toEqual({ '202': 'panel-doc' })
+  })
+
   it('drops the record when a re-sent hello carries a bad token', async () => {
     await load()
     const port = await openPanel()
@@ -424,14 +465,28 @@ describe('side panel port close', () => {
     ])
   })
 
-  it('keeps the record of a newer panel in the same window', async () => {
-    const { panel } = await setup()
+  it('keeps the record and the entries of a newer panel in the same window', async () => {
+    const { dapp, panel } = await setup()
     await openPanel('newer-doc', 202)
 
     panel.close()
     await settleStorage()
 
     expect(registry()).toEqual({ '202': 'newer-doc', '303': 'other-doc' })
+    expect(inboxIds()).toEqual(['ip:panel', 'ip:other-panel', 'ip:window'])
+    expect(dapp.posted).toEqual([])
+  })
+
+  it('rejects the entries of a hidden panel when its port closes', async () => {
+    const { panel } = await setup()
+    panel.receive({ ...hello(), hidden: true })
+    await settleStorage()
+    closePanelContext()
+
+    panel.close()
+    await settleStorage()
+
+    expect(inboxIds()).toEqual(['ip:other-panel', 'ip:window'])
   })
 
   it('handles a close that arrives before the panel is verified', async () => {

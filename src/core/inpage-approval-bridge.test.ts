@@ -214,7 +214,7 @@ describe('inbox bridge encrypted message', () => {
 })
 
 describe('watchPanelVisibility', () => {
-  it('re-sends the hello on the live port when the document becomes visible', async () => {
+  it('re-sends the hello on the live port when the document is hidden or shown', async () => {
     const { watchPanelVisibility } = await import('@/core/inpage-approval-bridge')
     vi.stubGlobal('location', { search: '?panel=tok' })
     let listener: () => void = () => {}
@@ -226,11 +226,11 @@ describe('watchPanelVisibility', () => {
     watchPanelVisibility(doc, () => port, 7)
 
     listener()
-    expect(port.postMessage).not.toHaveBeenCalled()
+    expect(port.postMessage).toHaveBeenLastCalledWith({ windowId: 7, token: 'tok', hidden: true })
 
     doc.visibilityState = 'visible'
     listener()
-    expect(port.postMessage).toHaveBeenCalledWith({ windowId: 7, token: 'tok' })
+    expect(port.postMessage).toHaveBeenLastCalledWith({ windowId: 7, token: 'tok' })
     vi.unstubAllGlobals()
   })
 

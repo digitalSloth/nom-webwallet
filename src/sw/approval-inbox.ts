@@ -7,6 +7,7 @@ import {
   SESSION_KEY_OUTCOMES,
   SESSION_KEY_PENDING_REQUESTS,
   STORAGE_KEY_WALLETS,
+  UNDELIVERED_OUTCOME_TTL_MS,
 } from '@/config'
 import {
   ERR_USER_REJECTED,
@@ -45,6 +46,7 @@ interface StoredOutcome {
   frameId: number
   result?: unknown
   error?: ProviderError
+  settledAt: number
   deliveredAt?: number
 }
 
@@ -145,8 +147,15 @@ export async function rejectWhere(
     const matched = inbox.filter(match)
     if (matched.length === 0) return []
 
+    const settledAt = Date.now()
     const outcomes = matched.map(
-      (e): StoredOutcome => ({ id: e.id, tabId: e.tabId, frameId: e.frameId, error: reason })
+      (e): StoredOutcome => ({
+        id: e.id,
+        tabId: e.tabId,
+        frameId: e.frameId,
+        error: reason,
+        settledAt,
+      })
     )
     await storeOutcomes(outcomes)
     await writeInbox(inbox.filter((e) => !match(e)))
@@ -183,7 +192,13 @@ export async function settle(
     const entry = inbox.find((e) => e.id === id)
     if (!entry) return null
 
-    const outcome: StoredOutcome = { id, tabId: entry.tabId, frameId: entry.frameId, ...payload }
+    const outcome: StoredOutcome = {
+      id,
+      tabId: entry.tabId,
+      frameId: entry.frameId,
+      ...payload,
+      settledAt: Date.now(),
+    }
     await storeOutcomes([outcome])
     await writeInbox(inbox.filter((e) => e.id !== id))
     return { entry, outcome }
@@ -195,21 +210,37 @@ export async function settle(
 }
 
 /**
- * Stores outcomes as undelivered. Undelivered outcomes are kept forever;
- * only delivered ones are pruned, after DELIVERED_OUTCOME_TTL_MS, purely to
- * suppress a duplicate on an overlapping resync. Callers hold the queue.
+ * Stores outcomes as undelivered, and prunes old ones while it writes.
+ * A delivered outcome is kept for DELIVERED_OUTCOME_TTL_MS, purely to
+ * suppress a duplicate on an overlapping resync. An undelivered one is
+ * kept for UNDELIVERED_OUTCOME_TTL_MS, or until its tab closes. Callers
+ * hold the queue.
  */
 async function storeOutcomes(added: StoredOutcome[]): Promise<void> {
   const ids = new Set(added.map((o) => o.id))
   const outcomes = await readOutcomes()
-  await writeOutcomes(pruneDelivered([...outcomes.filter((o) => !ids.has(o.id)), ...added]))
+  await writeOutcomes(pruneOutcomes([...outcomes.filter((o) => !ids.has(o.id)), ...added]))
 }
 
-function pruneDelivered(outcomes: StoredOutcome[]): StoredOutcome[] {
+function pruneOutcomes(outcomes: StoredOutcome[]): StoredOutcome[] {
   const now = Date.now()
-  return outcomes.filter(
-    (o) => o.deliveredAt === undefined || now - o.deliveredAt < DELIVERED_OUTCOME_TTL_MS
+  return outcomes.filter((o) =>
+    o.deliveredAt === undefined
+      ? now - o.settledAt < UNDELIVERED_OUTCOME_TTL_MS
+      : now - o.deliveredAt < DELIVERED_OUTCOME_TTL_MS
   )
+}
+
+/**
+ * Drops the outcomes addressed to a closed tab: no frame of it can
+ * resync. The worker calls this from chrome.tabs.onRemoved.
+ */
+export function dropOutcomesForTab(tabId: number): Promise<void> {
+  return exclusive(async () => {
+    const outcomes = await readOutcomes()
+    const kept = outcomes.filter((o) => o.tabId !== tabId)
+    if (kept.length !== outcomes.length) await writeOutcomes(kept)
+  })
 }
 
 /** Single-port delivery to the port registered for `${tabId}:${frameId}` — never fanned out (§6.4). */

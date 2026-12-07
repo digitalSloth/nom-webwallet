@@ -9,7 +9,7 @@ import './sw/side-panel'
 import './sw/side-panel-approvals'
 import {SESSION_KEY_APPROVAL_WINDOW_ID, SESSION_KEY_WALLETCONNECT_WINDOW_ID} from '@/config'
 import {clearStoredWindow} from '@/core/extension-window'
-import {APPROVAL_CLOSED_ERROR, rejectEntriesForWindow} from './sw/approval-inbox'
+import {APPROVAL_CLOSED_ERROR, dropOutcomesForTab, rejectEntriesForWindow} from './sw/approval-inbox'
 import {lockIfNoWindows} from './sw/auto-lock'
 
 chrome.windows.onRemoved.addListener((windowId) => {
@@ -24,6 +24,11 @@ chrome.windows.onRemoved.addListener((windowId) => {
   // to focus a dead one.
   void clearStoredWindow(SESSION_KEY_WALLETCONNECT_WINDOW_ID, windowId)
   void lockIfNoWindows()
+})
+
+// A closed tab can never resync, so its undelivered outcomes go too.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void dropOutcomesForTab(tabId)
 })
 
 // Restrict chrome.storage.local to trusted extension contexts — the content

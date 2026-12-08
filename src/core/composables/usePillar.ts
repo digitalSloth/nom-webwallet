@@ -5,6 +5,7 @@ import {sessionManager} from '../session-manager'
 import {runActivity} from './useActivity'
 import {trackTransaction} from './useTxTracker'
 import {AccountService} from '../account-service'
+import {onChainChange} from '../chain-change'
 import type {TxMeta} from '../send-recorder'
 import type {AccountBlockTemplate, PillarInfo} from 'znn-typescript-sdk'
 import type {Wallet} from '@/types'
@@ -36,6 +37,14 @@ const error = ref<string | null>(null)
 const delegation = ref<Delegation | null>(null)
 const delegationFor = ref<string | null>(null)
 let latestDelegationLoad = 0
+
+// A delegation read on the previous chain is not the address's
+// delegation here.
+onChainChange(() => {
+  latestDelegationLoad++
+  delegation.value = null
+  delegationFor.value = null
+})
 
 export function usePillar() {
   const pillarService = PillarService.getInstance()

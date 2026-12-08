@@ -7,6 +7,7 @@ import {TransactionService} from '../transaction-service'
 import {sessionManager} from '../session-manager'
 import {runActivity} from './useActivity'
 import {trackTransaction} from './useTxTracker'
+import {onChainChange} from '../chain-change'
 import type {Wallet} from '@/types'
 
 export interface CollectAllResult {
@@ -46,6 +47,20 @@ const isLoadingHistory = ref(false)
 const genesisAt = ref<number | null>(null)
 let latestRewardsLoad = 0
 let latestHistoryLoad = 0
+
+// Rewards and history from the previous chain are not the address's
+// here, and the genesis time belongs to that chain.
+onChainChange(() => {
+  latestRewardsLoad++
+  latestHistoryLoad++
+  rewards.value = []
+  rewardsFor.value = null
+  isLoading.value = false
+  history.value = []
+  historyFor.value = null
+  isLoadingHistory.value = false
+  genesisAt.value = null
+})
 
 export function useRewards() {
   const rewardsService = RewardsService.getInstance()

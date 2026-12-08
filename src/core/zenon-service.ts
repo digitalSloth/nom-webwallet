@@ -149,18 +149,27 @@ export class ZenonService {
     }
 
     // Start initialization
-    const attempt = (async () => {
+    const connect = async (): Promise<void> => {
       // Before the very first connection, adopt the persisted node + network
       // config from storage so the initial connect targets the user's saved
       // node directly — no brief default-node round-trip. Skipped once a target
       // has been set explicitly via changeNode().
       await this.ensureConfigLoaded()
+      // disconnect() during either await replaces this attempt. It then
+      // stops without connecting, and closes a connect that resolved
+      // anyway unless a newer attempt owns the SDK connection.
+      if (this.initializePromise !== attempt) throw new Error('Connection stopped')
       // Cap the connect attempt (SDK default is 30s) so an unreachable node
       // surfaces a failure to the UI promptly instead of hanging.
       await this.zenon.initialize(this.nodeUrl, CONNECT_TIMEOUT_MS)
+      if (this.initializePromise !== attempt) {
+        if (this.initializePromise === null) this.zenon.clearConnection()
+        throw new Error('Connection stopped')
+      }
       this.watchSocket()
       this.isInitialized = true
-    })()
+    }
+    const attempt = connect()
     this.initializePromise = attempt
 
     try {
@@ -263,8 +272,8 @@ export class ZenonService {
   async changeNode(newNodeUrl: string): Promise<void> {
     // Stop a connect still in flight, then let it settle. The SDK rejects a
     // connect it has started as soon as disconnect() runs. A connect still
-    // loading the persisted config runs on, and is waited out so it cannot
-    // overwrite nodeUrl after the switch.
+    // loading the persisted config stops once it has loaded, and is waited
+    // out so it cannot overwrite nodeUrl after the switch.
     const pending = this.initializePromise
     this.disconnect()
     if (pending) {

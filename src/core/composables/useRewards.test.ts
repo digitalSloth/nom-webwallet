@@ -32,6 +32,7 @@ vi.mock('../transaction-service', () => ({
 vi.mock('./useActivity', () => ({ runActivity: mocks.runActivity }))
 vi.mock('./useTxTracker', () => ({ trackTransaction: mocks.trackTransaction }))
 
+import { notifyChainChange } from '../chain-change'
 import { sessionManager } from '../session-manager'
 import { collectMeta, collectableSources, useRewards } from './useRewards'
 
@@ -423,5 +424,30 @@ describe('collectAll', () => {
       'sentinel',
     ])
     expect(second.failed).toBeNull()
+  })
+})
+
+describe('chain change', () => {
+  it('clears rewards and history and drops loads still running from the previous chain', async () => {
+    const rewards = useRewards()
+    mocks.getAllUncollectedRewards.mockResolvedValueOnce([reward('stake', 1n)])
+    mocks.getRewardHistory.mockResolvedValueOnce([{ epoch: 1 }])
+    mocks.getGenesisTime.mockResolvedValueOnce(1234)
+    await rewards.loadRewards('z1a')
+    await rewards.loadHistory('z1a')
+    const pending = deferred<unknown[]>()
+    mocks.getAllUncollectedRewards.mockReturnValueOnce(pending.promise)
+    const load = rewards.loadRewards('z1a')
+
+    notifyChainChange()
+    pending.resolve([reward('stake', 2n)])
+    await load
+
+    expect(rewards.rewards.value).toEqual([])
+    expect(rewards.rewardsFor.value).toBeNull()
+    expect(rewards.isLoading.value).toBe(false)
+    expect(rewards.history.value).toEqual([])
+    expect(rewards.historyFor.value).toBeNull()
+    expect(rewards.genesisAt.value).toBeNull()
   })
 })

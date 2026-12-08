@@ -98,3 +98,26 @@ describe('amountShare', () => {
     expect(parseAmount(amountShare(balance, p, 8), 8)).toBe((balance * p) / 100n)
   })
 })
+
+describe('token decimals bounds', () => {
+  it('accepts 0 and 18 decimals', () => {
+    expect(parseAmount('1', 18)).toBe(10n ** 18n)
+    expect(formatAmount(1n, 18)).toBe('0.000000000000000001')
+    expect(amountShare(10n, 50n, 0)).toBe('5')
+  })
+
+  it.each([-1, 1.5, 19, 1e9, Number.NaN, Number.POSITIVE_INFINITY])(
+    'parseAmount returns null at %s decimals',
+    (decimals) => {
+      expect(parseAmount('1', decimals)).toBeNull()
+    }
+  )
+
+  it.each([-1, 1.5, 19, 1e9, Number.NaN, Number.POSITIVE_INFINITY])(
+    'formatAmount and amountShare throw a RangeError at %s decimals',
+    (decimals) => {
+      expect(() => formatAmount(1n, decimals)).toThrow(RangeError)
+      expect(() => amountShare(100n, 50n, decimals)).toThrow(RangeError)
+    }
+  )
+})

@@ -10,6 +10,8 @@ import {
 import { storageService } from '../storage/storage-service'
 import type { NodeEntry } from '@/types'
 import { nodeDown, reportNodeFailure, reportNodeSuccess, startNodeRetry } from '../node-health'
+import { notifyChainChange } from '../chain-change'
+import { createSerialQueue } from '../serial-queue'
 
 // Module-level reactive state — shared across every useNetwork() caller
 const isConnected = ref(false)
@@ -19,6 +21,9 @@ const error = ref<string | null>(null)
 const currentMomentum = ref<number>(0)
 const chainId = ref<number>(1)
 const networkId = ref<number>(1)
+// One node switch at a time, so a second switch starts from the node
+// and IDs the first one left.
+const nodeSwitches = createSerialQueue()
 
 /** Opt-in behaviour. Defaults to false; each app turns it on in its init. */
 let networkOptions = { nodeRetry: false }
@@ -75,8 +80,12 @@ export function useNetwork() {
   // isConnected and the IDs change only once the chain is verified and
   // applied, so nothing keyed on them (auto-receive) runs against an
   // unverified node or with the old chain ID. A failure at any step restores
-  // the previous node and IDs.
-  async function selectNode(entry: NodeEntry) {
+  // the previous node and IDs. Concurrent calls run one after another.
+  function selectNode(entry: NodeEntry): Promise<void> {
+    return nodeSwitches(() => switchNode(entry))
+  }
+
+  async function switchNode(entry: NodeEntry) {
     isChecking.value = true
     error.value = null
 
@@ -110,7 +119,9 @@ export function useNetwork() {
         storageService.set(STORAGE_KEY_CHAIN_ID, entry.chainId),
         storageService.set(STORAGE_KEY_NETWORK_ID, entry.networkId),
       ])
+      const chainChanged = zenonService.getChainId() !== entry.chainId
       ZenonService.updateNetworkConfig(entry.chainId, entry.networkId)
+      if (chainChanged) notifyChainChange()
       currentNode.value = entry.url
       chainId.value = entry.chainId
       networkId.value = entry.networkId
@@ -198,7 +209,9 @@ export function useNetwork() {
       readPersistedChainId(),
       readPersistedNetworkId(),
     ])
+    const chainChanged = zenonService.getChainId() !== storedChainId
     ZenonService.updateNetworkConfig(storedChainId, storedNetworkId)
+    if (chainChanged) notifyChainChange()
     chainId.value = storedChainId
     networkId.value = storedNetworkId
   }

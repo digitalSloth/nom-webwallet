@@ -214,6 +214,70 @@ describe('useNetwork selectNode ordering', () => {
 
     expect(seen).toEqual([])
   })
+
+  it('starts a second switch only after the first one settles', async () => {
+    const THIRD_NODE = 'wss://third.example:35998'
+    const net = mod.useNetwork()
+    let open: () => void = () => {}
+    gate = new Promise<void>((resolve) => (open = resolve))
+
+    const first = net.selectNode(entry(OTHER_NODE, 1))
+    const second = net.selectNode(entry(THIRD_NODE, 1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(zenonService.changeNode).toHaveBeenCalledTimes(1)
+
+    open()
+    await Promise.all([first, second])
+
+    expect(zenonService.changeNode.mock.calls.map((call) => call[0])).toEqual([
+      OTHER_NODE,
+      THIRD_NODE,
+    ])
+    expect(net.currentNode.value).toBe(THIRD_NODE)
+  })
+})
+
+describe('useNetwork chain change', () => {
+  async function resetSpy() {
+    const reset = vi.fn()
+    ;(await import('../chain-change')).onChainChange(reset)
+    return reset
+  }
+
+  it('resets the chain caches once a switch to another chain is applied', async () => {
+    state.chains[OTHER_NODE] = 3
+    const reset = await resetSpy()
+    const order: string[] = []
+    updateNetworkConfig.mockImplementationOnce(() => order.push('config'))
+    reset.mockImplementation(() => order.push('reset'))
+
+    await mod.useNetwork().selectNode(entry(OTHER_NODE, 3))
+
+    expect(order).toEqual(['config', 'reset'])
+  })
+
+  it('keeps the caches on a switch within the same chain or a failed switch', async () => {
+    state.chains[OTHER_NODE] = 3
+    const reset = await resetSpy()
+    const net = mod.useNetwork()
+
+    await net.selectNode(entry(OTHER_NODE, 1)).catch(() => {})
+    await net.selectNode(entry(DEFAULT_NODE_URL, 1))
+
+    expect(reset).not.toHaveBeenCalled()
+  })
+
+  it('resets the caches when another window persisted a different chain', async () => {
+    const reset = await resetSpy()
+    const net = mod.useNetwork()
+
+    await net.syncNetworkConfig()
+    expect(reset).not.toHaveBeenCalled()
+
+    state.walletChain = 3
+    await net.syncNetworkConfig()
+    expect(reset).toHaveBeenCalledOnce()
+  })
 })
 
 describe('useNetwork initialize', () => {

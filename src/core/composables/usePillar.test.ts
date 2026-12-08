@@ -30,6 +30,7 @@ vi.mock('./useActivity', () => ({
 }))
 vi.mock('./useTxTracker', () => ({ trackTransaction: mocks.trackTransaction }))
 
+import { notifyChainChange } from '../chain-change'
 import { sessionManager } from '../session-manager'
 import { usePillar } from './usePillar'
 
@@ -210,5 +211,23 @@ describe('delegateToPillar', () => {
 
     expect(mocks.createDelegateBlock).not.toHaveBeenCalled()
     expect(pillar.error.value).toBe('rejected')
+  })
+})
+
+describe('chain change', () => {
+  it('clears the delegation and drops a load still running from the previous chain', async () => {
+    const pillar = usePillar()
+    mocks.getDelegatedPillar.mockResolvedValueOnce({ name: 'P', weight: 5n })
+    await pillar.loadDelegation('z1a')
+    const pending = deferred<unknown>()
+    mocks.getDelegatedPillar.mockReturnValueOnce(pending.promise)
+    const load = pillar.loadDelegation('z1a')
+
+    notifyChainChange()
+    pending.resolve({ name: 'Old', weight: 1n })
+    await load
+
+    expect(pillar.delegation.value).toBeNull()
+    expect(pillar.delegationFor.value).toBeNull()
   })
 })

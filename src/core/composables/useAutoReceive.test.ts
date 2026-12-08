@@ -1127,6 +1127,31 @@ describe('PoW receive cap', () => {
     expect(mocks.toast.info).toHaveBeenCalledTimes(1)
   })
 
+  it('drops times that expire during a pass before checking the limit', async () => {
+    mocks.getRequiredPoW.mockResolvedValue(1_000)
+    // These times leave the window 1 s into the pass.
+    const expiring = Date.now() - AUTO_RECEIVE_POW_WINDOW_MS + 1_000
+    mocks.stored.set(
+      POW_KEY,
+      Array.from({ length: AUTO_RECEIVE_POW_LIMIT - 1 }, () => expiring)
+    )
+    unreceived = [block(1), block(2)]
+    mocks.receiveTransaction.mockImplementation(async (_w, _a, hash: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_000))
+      unreceived = unreceived.filter((b) => b.hash.toString() !== hash)
+      return {}
+    })
+    start()
+    await settle()
+    await advance(2_000)
+    await settle()
+    await advance(2_000)
+    await settle()
+
+    expect(received()).toEqual(['hash1', 'hash2'])
+    expect(mocks.toast.info).not.toHaveBeenCalled()
+  })
+
   it('counts PoW that ends in a node refusal and pauses on the next fresh hash', async () => {
     mocks.getRequiredPoW.mockResolvedValue(1_000)
     mocks.stored.set(

@@ -15,6 +15,7 @@ vi.mock('../token-service', () => ({
   TokenService: { getInstance: () => mocks },
 }))
 
+import { notifyChainChange } from '../chain-change'
 import { sendContractCall } from '../contract-send'
 import { TOKEN_CHANGED_MESSAGE, useOwnedTokens } from './useOwnedTokens'
 
@@ -547,5 +548,26 @@ describe('update', () => {
       NOTHING_SENT_READ
     )
     expect(sendContractCall).not.toHaveBeenCalled()
+  })
+})
+
+describe('chain change', () => {
+  it('clears the list and count and drops a load still running from the previous chain', async () => {
+    const t = useOwnedTokens()
+    mocks.getByOwner.mockResolvedValueOnce(answer(1, 'A'))
+    await t.loadOwned('z1a')
+    const pending = deferred<ReturnType<typeof answer>>()
+    mocks.getByOwner.mockReturnValueOnce(pending.promise)
+    const load = t.loadOwned('z1a')
+
+    notifyChainChange()
+    pending.resolve(answer(1, 'OLD'))
+    await load
+
+    expect(t.owned.value).toEqual([])
+    expect(t.ownedFor.value).toBeNull()
+    expect(t.ownedCount.value).toBeNull()
+    expect(t.ownedCountFor.value).toBeNull()
+    expect(t.isLoading.value).toBe(false)
   })
 })

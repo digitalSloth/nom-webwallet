@@ -28,6 +28,7 @@ vi.mock('./useActivity', () => ({
 }))
 vi.mock('./useTxTracker', () => ({ trackTransaction: mocks.trackTransaction }))
 
+import { notifyChainChange } from '../chain-change'
 import { sessionManager } from '../session-manager'
 import { useStake } from './useStake'
 
@@ -210,5 +211,24 @@ describe('cancelStake', () => {
     expect(stake.error.value).toBe('rejected')
     expect(stake.isCanceling.value).toBe(false)
     expect(stake.cancelingStakeId.value).toBeNull()
+  })
+})
+
+describe('chain change', () => {
+  it('clears the entries and drops a load still running from the previous chain', async () => {
+    const stake = useStake()
+    mocks.getStakeEntries.mockResolvedValueOnce({ list: [{ id: 'a' }] })
+    await stake.loadStakeEntries('z1a')
+    const pending = deferred<{ list: unknown[] }>()
+    mocks.getStakeEntries.mockReturnValueOnce(pending.promise)
+    const load = stake.loadStakeEntries('z1a')
+
+    notifyChainChange()
+    pending.resolve({ list: [{ id: 'old' }] })
+    await load
+
+    expect(stake.stakeEntries.value).toEqual([])
+    expect(stake.stakeEntriesFor.value).toBeNull()
+    expect(stake.isLoading.value).toBe(false)
   })
 })

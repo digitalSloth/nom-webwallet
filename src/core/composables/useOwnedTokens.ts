@@ -5,6 +5,7 @@ import type { Wallet } from '@/types'
 import { sendContractCall } from '../contract-send'
 import type { TxMeta } from '../send-recorder'
 import { TokenService } from '../token-service'
+import { onChainChange } from '../chain-change'
 import type { BurnParams, IssueParams, MintParams, UpdateParams } from '../token-service'
 
 // Module-level reactive state, shared across every useOwnedTokens() caller
@@ -16,6 +17,17 @@ const isLoading = ref(false)
 const error = ref<string | null>(null)
 let latestList = 0
 let latestCount = 0
+
+// Tokens owned on the previous chain are not the address's tokens here.
+onChainChange(() => {
+  latestList++
+  latestCount++
+  owned.value = []
+  ownedFor.value = null
+  ownedCount.value = null
+  ownedCountFor.value = null
+  isLoading.value = false
+})
 
 function issue(
   wallet: Wallet,

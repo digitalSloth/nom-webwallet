@@ -119,11 +119,14 @@ export function startAutoReceive(deps: {
 
   async function readPowTimes(): Promise<number[]> {
     const stored = await storageService.get(STORAGE_KEY_AUTO_RECEIVE_POW)
-    const now = Date.now()
     if (!Array.isArray(stored)) return []
-    return stored.filter(
-      (t): t is number => typeof t === 'number' && t <= now && now - t < AUTO_RECEIVE_POW_WINDOW_MS
-    )
+    return inPowWindow(stored.filter((t): t is number => typeof t === 'number'))
+  }
+
+  // The PoW times still inside the cap window now.
+  function inPowWindow(times: number[]): number[] {
+    const now = Date.now()
+    return times.filter((t) => t <= now && now - t < AUTO_RECEIVE_POW_WINDOW_MS)
   }
 
   async function writePowTimes(times: number[]): Promise<void> {
@@ -283,6 +286,9 @@ export function startAutoReceive(deps: {
       // The node's own difficulty for this receive decides whether PoW runs.
       const needsPow = (await service.getRequiredPoWForReceive(address)) > 0
       if (stale()) return 'stopped'
+      // A long pass outlives its oldest times, so the pause time stays
+      // in the future.
+      powTimes = inPowWindow(powTimes)
       if (needsPow && powTimes.length >= AUTO_RECEIVE_POW_LIMIT) {
         return { pausedUntil: Math.min(...powTimes) + AUTO_RECEIVE_POW_WINDOW_MS }
       }

@@ -4,6 +4,7 @@ import {TransactionService} from '../transaction-service'
 import {sessionManager} from '../session-manager'
 import {runActivity} from './useActivity'
 import {trackTransaction} from './useTxTracker'
+import {onChainChange} from '../chain-change'
 import type {AccountBlockTemplate, StakeEntry} from 'znn-typescript-sdk'
 import type {TxMeta} from '../send-recorder'
 import type {Wallet} from '@/types'
@@ -17,6 +18,14 @@ const cancelingStakeId = ref<string | null>(null)
 const error = ref<string | null>(null)
 const stakeEntriesFor = ref<string | null>(null)
 let latestLoad = 0
+
+// Entries from the previous chain are not the address's entries here.
+onChainChange(() => {
+  latestLoad++
+  stakeEntries.value = []
+  stakeEntriesFor.value = null
+  isLoading.value = false
+})
 
 export function useStake() {
   const stakeService = StakeService.getInstance()

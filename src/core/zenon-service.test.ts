@@ -84,7 +84,7 @@ describe('ZenonService.initialize', () => {
     )
     const service = ZenonService.getInstance()
     const first = service.initialize()
-    await Promise.resolve()
+    await vi.waitFor(() => expect(sdk.initialize).toHaveBeenCalledOnce())
 
     service.disconnect()
     const second = service.initialize()
@@ -93,6 +93,70 @@ describe('ZenonService.initialize', () => {
     failFirst(new Error('connect timeout'))
 
     await expect(first).rejects.toThrow('connect timeout')
+    expect(sdk.clearConnection).not.toHaveBeenCalled()
+    expect(service.isConnected()).toBe(true)
+  })
+
+  it('stops without connecting when disconnected while loading the saved config', async () => {
+    let releaseSavedNode: (url: string) => void = () => {}
+    storageGet.mockImplementation(async (key: string) =>
+      key === 'nom-wallet-selected-node'
+        ? new Promise<string>((resolve) => (releaseSavedNode = resolve))
+        : null
+    )
+    const service = ZenonService.getInstance()
+    const first = service.initialize()
+    await vi.waitFor(() => expect(storageGet).toHaveBeenCalled())
+
+    service.disconnect()
+    releaseSavedNode('ws://saved.node')
+
+    await expect(first).rejects.toThrow('Connection stopped')
+    expect(sdk.initialize).not.toHaveBeenCalled()
+    expect(service.isConnected()).toBe(false)
+  })
+
+  it('closes a connect that resolves after disconnect and stays disconnected', async () => {
+    const client = new FakeWsClient()
+    let connect: () => void = () => {}
+    sdk.initialize.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          connect = () => {
+            sdk.client = client
+            resolve()
+          }
+        })
+    )
+    const service = ZenonService.getInstance()
+    const first = service.initialize()
+    await vi.waitFor(() => expect(sdk.initialize).toHaveBeenCalledOnce())
+
+    service.disconnect()
+    sdk.clearConnection.mockClear()
+    connect()
+
+    await expect(first).rejects.toThrow('Connection stopped')
+    expect(sdk.clearConnection).toHaveBeenCalledOnce()
+    expect(service.isConnected()).toBe(false)
+    expect(client.closeListeners).toHaveLength(0)
+  })
+
+  it('leaves a newer connection open when a replaced connect resolves late', async () => {
+    let connectFirst: () => void = () => {}
+    sdk.initialize.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (connectFirst = resolve))
+    )
+    const service = ZenonService.getInstance()
+    const first = service.initialize()
+    await vi.waitFor(() => expect(sdk.initialize).toHaveBeenCalledOnce())
+
+    service.disconnect()
+    await service.initialize()
+    sdk.clearConnection.mockClear()
+    connectFirst()
+
+    await expect(first).rejects.toThrow('Connection stopped')
     expect(sdk.clearConnection).not.toHaveBeenCalled()
     expect(service.isConnected()).toBe(true)
   })
@@ -135,9 +199,10 @@ describe('ZenonService.changeNode', () => {
     const switching = service.changeNode('wss://new.node')
     releaseSavedNode('ws://saved.node')
     await switching
-    await first
+    await expect(first).rejects.toThrow('Connection stopped')
 
     expect(service.getNodeUrl()).toBe('wss://new.node')
+    expect(sdk.initialize).toHaveBeenCalledOnce()
     expect(sdk.initialize).toHaveBeenLastCalledWith('wss://new.node', expect.any(Number))
     expect(service.isConnected()).toBe(true)
   })

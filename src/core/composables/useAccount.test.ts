@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { QSR_ZTS, TokenStandard, ZNN_ZTS } from 'znn-typescript-sdk'
 import { confirmRequest } from '@/shared/lib/send-draft'
 
@@ -424,5 +424,76 @@ describe('account switch', () => {
     expect(account.isNewAccount.value).toBe(false)
     current.value = null
     await nextTick()
+  })
+})
+
+describe('shared address watcher', () => {
+  const OTHER = 'z1qqjnwjjpnue8xmmpanz6csze6tcmtzzdtfsww7'
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  let fresh: typeof import('./useAccount').useAccount
+
+  beforeEach(async () => {
+    vi.resetModules()
+    fresh = (await import('./useAccount')).useAccount
+  })
+
+  it('loads once per address change however many callers there are', async () => {
+    const current = ref<string | null>(ADDRESS)
+    fresh(() => current.value)
+    fresh(() => current.value)
+    fresh(() => current.value)
+
+    current.value = OTHER
+    await nextTick()
+    await flush()
+
+    expect(accountService.getAccountInfo).toHaveBeenCalledTimes(1)
+    expect(accountService.getAccountInfo).toHaveBeenCalledWith(OTHER)
+    current.value = null
+    await nextTick()
+  })
+
+  it('keeps watching after the scope of the first caller stops', async () => {
+    const current = ref<string | null>(ADDRESS)
+    const scope = effectScope()
+    scope.run(() => fresh(() => current.value))
+    scope.stop()
+
+    current.value = OTHER
+    await nextTick()
+    await flush()
+
+    expect(accountService.getAccountInfo).toHaveBeenCalledWith(OTHER)
+    current.value = null
+    await nextTick()
+  })
+})
+
+describe('isLoading', () => {
+  let fresh: typeof import('./useAccount').useAccount
+
+  beforeEach(async () => {
+    vi.resetModules()
+    fresh = (await import('./useAccount')).useAccount
+  })
+
+  it('stays true until every read of a full load settles', async () => {
+    let releasePlasma!: () => void
+    accountService.getPlasmaInfo.mockReturnValue(
+      new Promise((resolve) => {
+        releasePlasma = () => resolve({ currentPlasma: 0, maxPlasma: 0, qsrAmount: 0n })
+      })
+    )
+    const account = fresh(ADDRESS)
+
+    const load = account.loadAccountData()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // The balance read has finished: only a finished read sets isNewAccount.
+    expect(account.isNewAccount.value).toBe(true)
+    expect(account.isLoading.value).toBe(true)
+    releasePlasma()
+    await load
+    expect(account.isLoading.value).toBe(false)
   })
 })

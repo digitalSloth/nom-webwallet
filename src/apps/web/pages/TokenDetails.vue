@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { addNumberDecimals } from 'znn-typescript-sdk'
 import { useAccount, useToken, useWallet } from '@/core'
+import { tokenDecimals } from '@/core/token-decimals'
 import { Address, Amount, Button, Spinner, TokenIcon } from 'nom-ui'
 import { ChevronLeftIcon } from 'lucide-vue-next'
 import { formatAmount } from '@/shared/lib/amount'
@@ -28,6 +29,8 @@ const info = computed(() =>
   token.tokenInfo.value?.tokenStandard.toString() === standard.value ? token.tokenInfo.value : null
 )
 
+const decimals = computed(() => tokenDecimals(standard.value, info.value?.decimals))
+
 const balance = computed(() => {
   const row = account.balances.value.find((b) => b.tokenStandard === standard.value)
   return row ? addNumberDecimals(row.balance, row.decimals) : '0'
@@ -39,11 +42,11 @@ const facts = computed(() => {
   const t = info.value
   if (!t) return []
   const supply = (value: bigint | number | string) =>
-    `${formatAmount(BigInt(value), t.decimals)} ${t.symbol}`
+    `${formatAmount(BigInt(value), decimals.value)} ${t.symbol}`
   return [
     { label: 'Name', value: t.name, mono: false },
     { label: 'Symbol', value: t.symbol, mono: false },
-    { label: 'Decimals', value: String(t.decimals), mono: true },
+    { label: 'Decimals', value: String(decimals.value), mono: true },
     { label: 'Domain', value: t.domain || '—', mono: false },
     { label: 'Total supply', value: supply(t.totalSupply), mono: true },
     { label: 'Max supply', value: supply(t.maxSupply), mono: true },
@@ -102,7 +105,7 @@ function send(): void {
             <span class="text-ledger text-muted-foreground">Your balance</span>
             <Amount
               :value="balance"
-              :decimals="info.decimals"
+              :decimals="decimals"
               :symbol="info.symbol"
               dim-trailing-zeros
               class="text-xl font-semibold"

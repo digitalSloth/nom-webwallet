@@ -339,8 +339,8 @@ describe('which blocks it receives', () => {
     await autoRelease()
 
     expect(received()).toEqual(['hash1', 'hash2'])
-    expect(receiveCall(0)[3]).toMatchObject({ title: 'Auto-receive 500000000 ZNN' })
-    expect(receiveCall(1)[3]).toMatchObject({ title: 'Auto-receive 500000000 QSR' })
+    expect(receiveCall(0)[3]).toMatchObject({ title: 'Auto-receive 5 ZNN' })
+    expect(receiveCall(1)[3]).toMatchObject({ title: 'Auto-receive 5 QSR' })
   })
 
   it('skips a block with no token object unless it is ZNN or QSR', async () => {

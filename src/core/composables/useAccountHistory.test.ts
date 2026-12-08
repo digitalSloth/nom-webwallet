@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Address, PLASMA_ADDRESS, Zenon, type AccountBlock } from 'znn-typescript-sdk'
+import {
+  Address,
+  PLASMA_ADDRESS,
+  QSR_ZTS,
+  TokenStandard,
+  Zenon,
+  ZNN_ZTS,
+  type AccountBlock,
+} from 'znn-typescript-sdk'
 
 const getAccountBlocks = vi.fn()
 const getAccountInfo = vi.fn()
@@ -26,6 +34,7 @@ const USER_SEND = 2
 const USER_RECEIVE = 3
 
 const zts = { symbol: 'ZNN', decimals: 8 }
+const CUSTOM_ZTS = TokenStandard.fromCore(new Uint8Array(10).fill(2))
 
 function block(overrides: Record<string, unknown> = {}): AccountBlock {
   return {
@@ -35,6 +44,7 @@ function block(overrides: Record<string, unknown> = {}): AccountBlock {
     address: { toString: () => OWN },
     toAddress: { toString: () => OTHER, core: new Uint8Array([0]) },
     amount: 150n,
+    tokenStandard: ZNN_ZTS,
     token: zts,
     data: new Uint8Array(),
     confirmationDetail: { momentumTimestamp: 1_700_000_000 },
@@ -65,7 +75,8 @@ describe('toActivityRow', () => {
       address: { toString: () => OTHER },
       toAddress: { toString: () => OWN, core: new Uint8Array([0]) },
       amount: 999n,
-      token: { symbol: 'QSR', decimals: 6 },
+      tokenStandard: CUSTOM_ZTS,
+      token: { symbol: 'TKN', decimals: 6 },
     })
     const row = toActivityRow(
       block({ blockType: USER_RECEIVE, amount: 0n, token: null, pairedAccountBlock: paired }),
@@ -76,7 +87,7 @@ describe('toActivityRow', () => {
       direction: 'in',
       amount: '999',
       decimals: 6,
-      symbol: 'QSR',
+      symbol: 'TKN',
       counterparty: OTHER,
     })
   })
@@ -113,11 +124,26 @@ describe('toActivityRow', () => {
     expect(toActivityRow(block({ confirmationDetail: undefined }), OWN).timestamp).toBeNull()
   })
 
-  it('uses empty token fields when the token is unknown', () => {
-    const row = toActivityRow(block({ token: undefined }), OWN)
+  it('shows raw base units for another token when the token is unknown', () => {
+    const row = toActivityRow(block({ tokenStandard: CUSTOM_ZTS, token: undefined }), OWN)
 
     expect(row.symbol).toBe('')
     expect(row.decimals).toBe(0)
+  })
+
+  it('uses 8 decimals for ZNN when the token is unknown', () => {
+    const row = toActivityRow(block({ amount: 100000000n, token: undefined }), OWN)
+
+    expect(row).toMatchObject({ amount: '100000000', decimals: 8 })
+  })
+
+  it('uses 8 decimals for QSR whatever the node reports', () => {
+    const row = toActivityRow(
+      block({ tokenStandard: QSR_ZTS, token: { symbol: 'QSR', decimals: 6 } }),
+      OWN
+    )
+
+    expect(row.decimals).toBe(8)
   })
 })
 

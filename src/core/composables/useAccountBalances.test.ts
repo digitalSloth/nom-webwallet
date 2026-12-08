@@ -77,3 +77,19 @@ describe('useAccountBalances', () => {
     expect(balances.value.z1a.znn).toBe('9')
   })
 })
+
+describe('useAccountBalances token precision', () => {
+  it('uses 8 decimals for ZNN and QSR whatever the node reports', async () => {
+    accountService.getAccountInfo.mockResolvedValue({
+      balanceInfoMap: {
+        [ZNN_ZTS.toString()]: { balance: 100000000n, token: { decimals: 6 } },
+        [QSR_ZTS.toString()]: { balance: 250000000n, token: { decimals: 0 } },
+      },
+    })
+    const { balances, load } = useAccountBalances(() => ['z1a'])
+
+    await load()
+
+    expect(balances.value.z1a).toEqual({ znn: '1', qsr: '2.5' })
+  })
+})

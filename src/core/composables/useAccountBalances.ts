@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue'
 import { addNumberDecimals, QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
 import { AccountService } from '../account-service'
+import { tokenDecimals } from '../token-decimals'
 
 export interface AccountBalance {
   // Decimal strings, e.g. '1284.52'
@@ -33,7 +34,9 @@ export function useAccountBalances(addresses: () => string[]): {
       const map = result.value?.balanceInfoMap ?? {}
       const read = (zts: string): string => {
         const info = map[zts]
-        return info ? addNumberDecimals(info.balance.toString(), info.token.decimals) : '0'
+        return info
+          ? addNumberDecimals(info.balance.toString(), tokenDecimals(zts, info.token.decimals))
+          : '0'
       }
       next[list[i]] = { znn: read(ZNN_ZTS.toString()), qsr: read(QSR_ZTS.toString()) }
     })

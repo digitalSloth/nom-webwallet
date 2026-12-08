@@ -1,12 +1,11 @@
-import { computed, ref, watch } from 'vue'
+import { computed, effectScope, ref, watch } from 'vue'
 import type { PlasmaLevel } from '../account-service'
 import { AccountService } from '../account-service'
 import { RewardsService } from '../rewards-service'
 import { reportNodeFailure } from '../node-health'
 import type { BalanceInfo } from '@/types'
 import { addNumberDecimals, QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
-
-const nativeTokenStandards = new Set([ZNN_ZTS.toString(), QSR_ZTS.toString()])
+import { tokenDecimals } from '../token-decimals'
 
 // Module-level reactive state — shared across every useAccount() caller
 const balances = ref<BalanceInfo[]>([])
@@ -27,6 +26,18 @@ const loadedFor = ref<string | null>(null)
 // that resolves after a newer bump belongs to an older load, so it is
 // dropped instead of overwriting the state of the account now shown.
 let generation = 0
+// Loads in flight. isLoading stays true until the last one settles.
+let pendingLoads = 0
+
+function beginLoad(): void {
+  pendingLoads++
+  isLoading.value = true
+}
+
+function endLoad(): void {
+  pendingLoads--
+  isLoading.value = pendingLoads > 0
+}
 
 function resetAccountState() {
   balances.value = []
@@ -81,17 +92,37 @@ function stopPolling() {
   }
 }
 
+// The address watcher is shared by every caller: the first call starts
+// it in a detached scope, so it outlives the component that made the
+// call and later calls add no second watcher. Every caller passes the
+// active account, so the first caller's address stands for all.
+let addressWatcherStarted = false
+
+function startAddressWatcher(address: () => string | null, load: () => Promise<void>): void {
+  if (addressWatcherStarted) return
+  addressWatcherStarted = true
+  effectScope(true).run(() => {
+    watch(address, (newAddress) => {
+      generation++
+      resetAccountState()
+      if (newAddress) {
+        void load()
+        startPolling(load)
+      } else {
+        stopPolling()
+      }
+    })
+  })
+}
+
 export function useAccount(accountAddress: string | null | (() => string | null)) {
   const accountService = AccountService.getInstance()
   const rewardsService = RewardsService.getInstance()
 
-  // Computed account address (handle both static and reactive)
-  const address = computed(() => {
-    if (typeof accountAddress === 'function') {
-      return accountAddress()
-    }
-    return accountAddress
-  })
+  // Handles both a static and a reactive address
+  const readAddress = (): string | null =>
+    typeof accountAddress === 'function' ? accountAddress() : accountAddress
+  const address = computed(readAddress)
 
   function isStale(startedAt: number, target: string): boolean {
     return startedAt !== generation || address.value !== target
@@ -114,7 +145,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
 
     const target = address.value
     const startedAt = generation
-    isLoading.value = true
+    beginLoad()
     error.value = null
 
     try {
@@ -124,8 +155,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       balances.value = Object.entries(accInfo?.balanceInfoMap || {}).map(([zts, info]) => ({
         tokenStandard: zts,
         balance: info.balance.toString(),
-        // ZNN and QSR use protocol-defined precision for Send amounts.
-        decimals: nativeTokenStandards.has(zts.toLowerCase()) ? 8 : info.token.decimals,
+        decimals: tokenDecimals(zts, info.token.decimals),
         symbol: info.token.symbol,
         name: info.token.name,
       }))
@@ -139,7 +169,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
       error.value = err instanceof Error ? err.message : 'Failed to load balances'
       console.error('Failed to load account balances:', err)
     } finally {
-      isLoading.value = false
+      endLoad()
     }
   }
 
@@ -267,7 +297,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
     if (!address.value) return
 
     generation++
-    isLoading.value = true
+    beginLoad()
     error.value = null
 
     try {
@@ -280,7 +310,7 @@ export function useAccount(accountAddress: string | null | (() => string | null)
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load account data'
     } finally {
-      isLoading.value = false
+      endLoad()
     }
   }
 
@@ -289,17 +319,8 @@ export function useAccount(accountAddress: string | null | (() => string | null)
     await loadAccountData()
   }
 
-  // Watch address changes, reload data and maintain polling
-  watch(address, (newAddress) => {
-    generation++
-    resetAccountState()
-    if (newAddress) {
-      loadAccountData()
-      startPolling(loadAccountData)
-    } else {
-      stopPolling()
-    }
-  })
+  // Reload data and maintain polling when the address changes
+  startAddressWatcher(readAddress, loadAccountData)
 
   return {
     // State

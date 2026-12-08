@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PLASMA_ADDRESS, type AccountBlock } from 'znn-typescript-sdk'
+import { PLASMA_ADDRESS, ZNN_ZTS, type AccountBlock } from 'znn-typescript-sdk'
 
 const mocks = vi.hoisted(() => ({
   toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
@@ -34,6 +34,7 @@ function block(over: Record<string, unknown> = {}): AccountBlock {
     address: { toString: () => OWN },
     toAddress: { toString: () => OTHER, core: new Uint8Array([0]) },
     amount: 150n,
+    tokenStandard: ZNN_ZTS,
     token: { symbol: 'ZNN', decimals: 8 },
     data: new Uint8Array(),
     confirmationDetail: { momentumTimestamp: 1_700_000_000, momentumHeight: 77 },

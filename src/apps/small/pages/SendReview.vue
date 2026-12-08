@@ -11,6 +11,7 @@ import { formatAmount, parseAmount } from '@/shared/lib/amount'
 import { networkLabel, shortAddress, urlHost } from '@/shared/lib/format'
 import { confirmRequest, senderChanged, sendDraft } from '@/shared/lib/send-draft'
 import { leaveAllowed } from '@/apps/small/routes'
+import { injectSmallHost } from '@/apps/small/host'
 
 const router = useRouter()
 const wallet = useWallet()
@@ -18,6 +19,7 @@ const active = () => wallet.activeAccountAddress.value
 const account = useAccount(active)
 const transaction = useTransaction()
 const network = useNetwork()
+const host = injectSmallHost()
 
 const draft = sendDraft.value
 if (!draft) void router.replace({ name: 'send' })
@@ -54,9 +56,16 @@ const remaining = computed(() => {
 })
 
 async function confirm(): Promise<void> {
-  const activeWallet = wallet.activeWallet.value
+  if (submitting.value) return
   const req = confirmRequest(draft, active())
-  if (!draft || !req || !activeWallet) return
+  if (!draft || !req) return
+  wallet.refreshLockState()
+  const activeWallet = wallet.activeWallet.value
+  if (!activeWallet || !wallet.isActiveWalletUnlocked.value) {
+    // The draft stays, so this page shows it again after the unlock.
+    host.requestUnlock()
+    return
+  }
   const { context } = req
   if (balance.value !== null && req.amount > balance.value) {
     error.value = 'Insufficient balance'

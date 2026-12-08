@@ -4,6 +4,7 @@ import { addNumberDecimals } from 'znn-typescript-sdk'
 import type { AccountBlock } from 'znn-typescript-sdk'
 import type { useAccount } from './useAccount'
 import { PublishRejectedError } from '../transaction-service'
+import { tokenDecimals } from '../token-decimals'
 import { useTransaction } from './useTransaction'
 import { useWallet } from './useWallet'
 
@@ -19,10 +20,12 @@ export function isAlreadyReceived(err: unknown): boolean {
   return err instanceof PublishRejectedError && err.reason.startsWith(ALREADY_RECEIVED)
 }
 
+/** The block amount in token units; raw base units for a non-native token without token info. */
 export function amountText(block: AccountBlock): string {
-  return block.token
-    ? addNumberDecimals(block.amount, block.token.decimals)
-    : block.amount.toString()
+  return addNumberDecimals(
+    block.amount,
+    tokenDecimals(block.tokenStandard.toString(), block.token?.decimals)
+  )
 }
 
 export function receiveMeta(block: AccountBlock, title: string | undefined, progress: string) {
@@ -33,7 +36,7 @@ export function receiveMeta(block: AccountBlock, title: string | undefined, prog
     title: title ?? `Receive ${amountText(block)} ${token.symbol}`,
     progress,
     amount: block.amount.toString(),
-    decimals: token.decimals,
+    decimals: tokenDecimals(block.tokenStandard.toString(), token.decimals),
     symbol: token.symbol,
     tokenStandard: block.tokenStandard.toString(),
   }

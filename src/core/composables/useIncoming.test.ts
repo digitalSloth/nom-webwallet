@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QSR_ZTS, TokenStandard, ZNN_ZTS } from 'znn-typescript-sdk'
 
 const mocks = vi.hoisted(() => ({ receiveTransaction: vi.fn() }))
 const walletState = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ vi.mock('./useTransaction', () => ({
 }))
 
 import { PublishRejectedError } from '../transaction-service'
-import { useIncoming } from './useIncoming'
+import { amountText, receiveMeta, useIncoming } from './useIncoming'
 
 const ADDRESS = 'z1active'
 
@@ -271,5 +272,33 @@ describe('receiveOne', () => {
     expect(incoming.error.value).toBeNull()
     expect(incoming.blocks.value.map((b) => b.hash.toString())).toEqual(['hash2'])
     expect(loadUnreceivedCount).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('token precision', () => {
+  const CUSTOM_ZTS = TokenStandard.fromCore(new Uint8Array(10).fill(2))
+  const blockOf = (tokenStandard: TokenStandard, token: unknown, amount = 100000000n) =>
+    ({ hash: { toString: () => 'h' }, amount, tokenStandard, token }) as never
+
+  it('shows a ZNN block without token info in ZNN', () => {
+    expect(amountText(blockOf(ZNN_ZTS, null))).toBe('1')
+  })
+
+  it('uses 8 decimals for QSR whatever the node reports', () => {
+    const block = blockOf(QSR_ZTS, { symbol: 'QSR', decimals: 6 })
+
+    expect(amountText(block)).toBe('1')
+    expect(receiveMeta(block, undefined, 'Receiving')).toMatchObject({
+      title: 'Receive 1 QSR',
+      decimals: 8,
+    })
+  })
+
+  it('uses the reported decimals of another token', () => {
+    expect(amountText(blockOf(CUSTOM_ZTS, { symbol: 'TKN', decimals: 6 }))).toBe('100')
+  })
+
+  it('shows raw base units for another token without token info', () => {
+    expect(amountText(blockOf(CUSTOM_ZTS, null))).toBe('100000000')
   })
 })

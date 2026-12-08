@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { addNumberDecimals } from 'znn-typescript-sdk'
 import { useAccount, useToken, useWallet } from '@/core'
+import { tokenDecimals } from '@/core/token-decimals'
 import { Address, Amount, Badge, Button, Spinner, TokenIcon } from 'nom-ui'
 import PageHeader from '../components/PageHeader.vue'
 import { formatAmount } from '@/shared/lib/amount'
@@ -27,6 +28,8 @@ watch(
 const info = computed(() =>
   token.tokenInfo.value?.tokenStandard.toString() === standard.value ? token.tokenInfo.value : null
 )
+
+const decimals = computed(() => tokenDecimals(standard.value, info.value?.decimals))
 
 const balance = computed(() => {
   const row = account.balances.value.find((b) => b.tokenStandard === standard.value)
@@ -70,7 +73,7 @@ function send(): void {
         <span class="text-ledger text-muted-foreground">Your balance</span>
         <Amount
           :value="balance"
-          :decimals="info.decimals"
+          :decimals="decimals"
           :symbol="info.symbol"
           class="text-[22px] font-semibold"
         />
@@ -91,14 +94,14 @@ function send(): void {
         <dt class="self-center text-ledger text-muted-foreground">Standard</dt>
         <dd><Address :address="standard" :start="8" :end="4" copy /></dd>
         <dt class="self-center text-ledger text-muted-foreground">Decimals</dt>
-        <dd class="font-mono">{{ info.decimals }}</dd>
+        <dd class="font-mono">{{ decimals }}</dd>
         <dt class="self-center text-ledger text-muted-foreground">Total supply</dt>
         <dd class="font-mono">
-          {{ formatAmount(info.totalSupply, info.decimals) }} {{ info.symbol }}
+          {{ formatAmount(info.totalSupply, decimals) }} {{ info.symbol }}
         </dd>
         <dt class="self-center text-ledger text-muted-foreground">Max supply</dt>
         <dd class="font-mono">
-          {{ formatAmount(info.maxSupply, info.decimals) }} {{ info.symbol }}
+          {{ formatAmount(info.maxSupply, decimals) }} {{ info.symbol }}
         </dd>
         <dt class="self-center text-ledger text-muted-foreground">Owner</dt>
         <dd>

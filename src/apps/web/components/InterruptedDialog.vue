@@ -6,7 +6,7 @@ import { classify } from '@/core/send-record'
 import { Button } from 'nom-ui'
 import { AlertTriangleIcon, XCircleIcon } from 'lucide-vue-next'
 import { formatAmount } from '@/shared/lib/amount'
-import { explorerAccountUrl, relativeTime, shortAddress } from '@/shared/lib/format'
+import { explorerAccountUrl, networkLabel, relativeTime, shortAddress } from '@/shared/lib/format'
 import { sendDraft } from '@/shared/lib/send-draft'
 import { SHEET_BACKDROP, SHEET_CARD, SHEET_FOOTER } from '../lib/sheet'
 
@@ -163,6 +163,10 @@ async function tryAgain(): Promise<void> {
         <template v-if="context.recipient">
           <dt class="text-ledger text-muted-foreground">To</dt>
           <dd class="font-mono text-[13px]">{{ shortAddress(context.recipient) }}</dd>
+        </template>
+        <template v-if="context.chainId !== undefined">
+          <dt class="text-ledger text-muted-foreground">Network</dt>
+          <dd>{{ networkLabel(context.chainId) }}</dd>
         </template>
         <dt class="text-ledger text-muted-foreground">Started</dt>
         <dd>

@@ -12,3 +12,14 @@ export function tokenDecimals(tokenStandard: string, reported: number | undefine
   if (NATIVE_TOKEN_STANDARDS.has(tokenStandard.toLowerCase())) return 8
   return reported ?? 0
 }
+
+/**
+ * The symbol to show for a token: ZNN or QSR by token standard, else
+ * the node-reported symbol, or '' when the node sent no token info.
+ */
+export function tokenSymbol(tokenStandard: string, reported: string | undefined): string {
+  const standard = tokenStandard.toLowerCase()
+  if (standard === ZNN_ZTS.toString()) return 'ZNN'
+  if (standard === QSR_ZTS.toString()) return 'QSR'
+  return reported ?? ''
+}

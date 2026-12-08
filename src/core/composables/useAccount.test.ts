@@ -382,6 +382,30 @@ describe('account switch', () => {
     await nextTick()
   })
 
+  it('drops reads from the previous chain and reloads after a chain change', async () => {
+    const { notifyChainChange } = await import('../chain-change')
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    accountService.getAccountInfo
+      .mockImplementationOnce(() =>
+        gate.then(() => ({ balanceInfoMap: znn(1000n), blockCount: 4 }))
+      )
+      .mockResolvedValue({ balanceInfoMap: znn(7n), blockCount: 1 })
+    const current = ref<string | null>(ADDRESS)
+    const account = fresh(() => current.value)
+    const loadOld = account.loadAccountData()
+
+    notifyChainChange()
+    await flush()
+    expect(account.balances.value).toMatchObject([{ balance: '7' }])
+
+    release()
+    await loadOld
+    expect(account.balances.value).toMatchObject([{ balance: '7' }])
+    current.value = null
+    await nextTick()
+  })
+
   it('clears the previous account state before the new account loads', async () => {
     serveByAddress(Promise.resolve())
     const current = ref<string | null>(ADDRESS)

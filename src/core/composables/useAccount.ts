@@ -6,6 +6,7 @@ import { reportNodeFailure } from '../node-health'
 import type { BalanceInfo } from '@/types'
 import { addNumberDecimals, QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
 import { tokenDecimals } from '../token-decimals'
+import { onChainChange } from '../chain-change'
 
 // Module-level reactive state — shared across every useAccount() caller
 const balances = ref<BalanceInfo[]>([])
@@ -97,10 +98,14 @@ function stopPolling() {
 // call and later calls add no second watcher. Every caller passes the
 // active account, so the first caller's address stands for all.
 let addressWatcherStarted = false
+let reloadActive: (() => void) | null = null
 
 function startAddressWatcher(address: () => string | null, load: () => Promise<void>): void {
   if (addressWatcherStarted) return
   addressWatcherStarted = true
+  reloadActive = () => {
+    if (address()) void load()
+  }
   effectScope(true).run(() => {
     watch(address, (newAddress) => {
       generation++
@@ -114,6 +119,14 @@ function startAddressWatcher(address: () => string | null, load: () => Promise<v
     })
   })
 }
+
+// Balances and plasma belong to one chain: a chain switch drops any
+// read still in flight, clears the state and reloads from the new node.
+onChainChange(() => {
+  generation++
+  resetAccountState()
+  reloadActive?.()
+})
 
 export function useAccount(accountAddress: string | null | (() => string | null)) {
   const accountService = AccountService.getInstance()

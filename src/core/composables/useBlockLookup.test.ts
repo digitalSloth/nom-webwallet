@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PLASMA_ADDRESS, ZNN_ZTS, type AccountBlock } from 'znn-typescript-sdk'
+import {
+  PLASMA_ADDRESS,
+  QSR_ZTS,
+  TokenStandard,
+  ZNN_ZTS,
+  type AccountBlock,
+} from 'znn-typescript-sdk'
 
 const mocks = vi.hoisted(() => ({
   toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
@@ -141,6 +147,7 @@ describe('useBlockLookup', () => {
       address: { toString: () => OTHER },
       toAddress: { toString: () => OWN, core: new Uint8Array([0]) },
       amount: 999n,
+      tokenStandard: QSR_ZTS,
       token: { symbol: 'QSR', decimals: 8 },
     })
     mocks.getAccountBlock.mockResolvedValue(
@@ -155,7 +162,8 @@ describe('useBlockLookup', () => {
   })
 
   it('omits the symbol when the token is unknown', async () => {
-    mocks.getAccountBlock.mockResolvedValue(block({ token: undefined }))
+    const custom = TokenStandard.fromCore(new Uint8Array(10).fill(2))
+    mocks.getAccountBlock.mockResolvedValue(block({ tokenStandard: custom, token: undefined }))
 
     const entry = await useBlockLookup().lookup(HASH)
 

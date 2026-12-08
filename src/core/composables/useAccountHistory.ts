@@ -4,7 +4,7 @@ import { BlockTypeEnum, type AccountBlock } from 'znn-typescript-sdk'
 import { AccountService } from '../account-service'
 import { blockStatus, type BlockStatus } from '../tx-tracker'
 import { decodeContractCall, isEmbeddedContract } from '../contract-call'
-import { tokenDecimals } from '../token-decimals'
+import { tokenDecimals, tokenSymbol } from '../token-decimals'
 
 export interface ActivityRow {
   hash: string
@@ -58,7 +58,7 @@ export function toActivityRow(block: AccountBlock, _ownAddress: string): Activit
     direction,
     amount: source.amount.toString(),
     decimals: tokenDecimals(source.tokenStandard.toString(), source.token?.decimals),
-    symbol: source.token?.symbol ?? '',
+    symbol: tokenSymbol(source.tokenStandard.toString(), source.token?.symbol),
     counterparty,
     label,
     timestamp: block.confirmationDetail ? block.confirmationDetail.momentumTimestamp * 1000 : null,

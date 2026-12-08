@@ -240,6 +240,8 @@ async function handleReadOnlyRequest(
     case ZNN_DISCONNECT:
       if (granted) await revoke(origin)
       await rejectWhere((e) => e.origin === origin, DISCONNECTED_ERROR)
+      // The site's other tabs hold the grant's address too.
+      disconnectPortsForOrigin(origin)
       return { granted: false }
 
     default:

@@ -62,24 +62,36 @@ export function broadcastEvent(origin: string, message: PortEventMessage): void 
   }
 }
 
+// A closed port alone looks the same to the page as a worker restart, so a
+// site that loses its grant hears an empty account list first and drops the
+// address it holds.
+const NO_ACCOUNTS: PortEventMessage = { kind: 'event', name: 'accountsChanged', data: [] }
+
+function cutOff(key: PortKey, entry: RegisteredPort): void {
+  try {
+    entry.port.postMessage(NO_ACCOUNTS)
+  } catch {
+    // The port died before its onDisconnect listener fired; ignore.
+  }
+  entry.port.disconnect()
+  ports.delete(key)
+}
+
 /**
- * Disconnects every open port for one origin — used when a connected-sites
- * revoke happens outside the dApp's own tab (the settings dialog), so the
- * content script actually drops its port instead of only learning about the
- * revoke on its next unrelated read-only round trip.
+ * Cuts off every open port for one origin when it loses its grant: each
+ * frame hears `accountsChanged` with no accounts, then its port closes. The
+ * content script then re-checks the grant and stays closed, instead of only
+ * learning about the revoke on its next unrelated read-only round trip.
  */
 export function disconnectPortsForOrigin(origin: string): void {
   for (const [key, entry] of ports) {
-    if (entry.origin !== origin) continue
-    entry.port.disconnect()
-    ports.delete(key)
+    if (entry.origin === origin) cutOff(key, entry)
   }
 }
 
-/** Disconnects every open port — used by connected-sites "revoke all". */
+/** Cuts off every open port, as `disconnectPortsForOrigin` does for one origin. */
 export function disconnectAllPorts(): void {
   for (const [key, entry] of ports) {
-    entry.port.disconnect()
-    ports.delete(key)
+    cutOff(key, entry)
   }
 }

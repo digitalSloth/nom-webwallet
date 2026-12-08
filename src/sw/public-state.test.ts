@@ -100,11 +100,19 @@ describe('public state wallet removal', () => {
   it('revokes every grant and closes every port when the last wallet goes', async () => {
     await permissions.grant(SITE_A, A)
     const port = await openPort(SITE_A, 1)
-    const disconnect = vi.spyOn(port, 'disconnect')
+    let postedAtDisconnect: unknown[] = []
+    const disconnect = vi.spyOn(port, 'disconnect').mockImplementation(() => {
+      postedAtDisconnect = [...port.posted]
+    })
 
     await walletsChange(storage([{ base: A, accounts: [A] }], A), storage([], null))
 
     expect(await permissions.list()).toEqual([])
     expect(disconnect).toHaveBeenCalled()
+    expect(postedAtDisconnect).toContainEqual({
+      kind: 'event',
+      name: 'accountsChanged',
+      data: [],
+    })
   })
 })

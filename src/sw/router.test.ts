@@ -1418,6 +1418,69 @@ describe('router message access', () => {
       expect(await inboxIds()).toEqual(['ip:3'])
     })
 
+    const NO_ACCOUNTS = { kind: 'event', name: 'accountsChanged', data: [] }
+
+    /** A live port of `origin` that records, at each close, whether it was told of no accounts. */
+    function livePort(origin: string, tabId: number) {
+      const port = createFakePort(origin, tabId)
+      const toldBeforeClose: boolean[] = []
+      vi.spyOn(port, 'disconnect').mockImplementation(() => {
+        toldBeforeClose.push(
+          port.posted.some((m) => JSON.stringify(m) === JSON.stringify(NO_ACCOUNTS))
+        )
+      })
+      env.connect(port)
+      return { port, toldBeforeClose }
+    }
+
+    it('tells the revoked site it has no accounts before closing its ports', async () => {
+      await connectAndGrantMessages()
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN, base().address)
+      const first = livePort(ORIGIN, 5)
+      const second = livePort(ORIGIN, 7)
+      const other = livePort(OTHER_ORIGIN, 6)
+
+      await revoke({ origin: ORIGIN })
+
+      expect(first.toldBeforeClose).toEqual([true])
+      expect(second.toldBeforeClose).toEqual([true])
+      expect(other.port.posted).toEqual([])
+      expect(other.toldBeforeClose).toEqual([])
+    })
+
+    it('tells every site it has no accounts on revoke all', async () => {
+      await connectAndGrantMessages()
+      await (await import('@/core/site-permissions')).grant(OTHER_ORIGIN, base().address)
+      const site = livePort(ORIGIN, 5)
+      const other = livePort(OTHER_ORIGIN, 6)
+
+      await revoke({})
+
+      expect(site.toldBeforeClose).toEqual([true])
+      expect(other.toldBeforeClose).toEqual([true])
+    })
+
+    it('tells every tab of the site it has no accounts on znn_disconnect', async () => {
+      await connectAndGrantMessages()
+      const caller = livePort(ORIGIN, 5)
+      const otherTab = livePort(ORIGIN, 7)
+
+      await send({ channel: 'znn-provider', method: 'znn_disconnect' }, { origin: ORIGIN })
+
+      expect(caller.toldBeforeClose).toEqual([true])
+      expect(otherTab.toldBeforeClose).toEqual([true])
+    })
+
+    it('keeps the account list when only messages are revoked', async () => {
+      await connectAndGrantMessages()
+      const site = livePort(ORIGIN, 5)
+
+      await revoke({ origin: ORIGIN, messagesOnly: true })
+
+      expect(site.port.posted).toEqual([])
+      expect(site.toldBeforeClose).toEqual([])
+    })
+
     it('ignores a messages-only revoke from a web page', async () => {
       await connectAndGrantMessages()
 

@@ -34,7 +34,7 @@
     "uqr": "^0.1.3",
     "vue": "^3.4.0",
     "vue-router": "^4.2.0",
-    "znn-typescript-sdk": "github:digitalSloth/znn-typescript-sdk#main"
+    "znn-typescript-sdk": "2.0.0"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.23",

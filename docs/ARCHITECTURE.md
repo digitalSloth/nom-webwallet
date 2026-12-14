@@ -9,11 +9,11 @@ NoM Wallet is a Vue 3 + TypeScript application that ships as two build targets f
 - a **standalone web app**, and
 - a **Chrome/Edge browser extension** (Manifest V3).
 
-Both targets share the same application code under `src/` and the same shared component library, `nom-ui` (an external package installed from GitHub). All blockchain and wallet logic lives in a platform-agnostic **service layer**. The two targets also share the small app (`src/apps/small/`); each host adds its own root, router and host features (see [App folders](#app-folders)).
+Both targets share the same application code under `src/` and the same shared component library, `nom-ui-vue` (an external package installed from npm). All blockchain and wallet logic lives in a platform-agnostic **service layer**. The two targets also share the small app (`src/apps/small/`); each host adds its own root, router and host features (see [App folders](#app-folders)).
 
 ## Build targets
 
-The shared shadcn-vue component library lives in a separate repository and is consumed as an external dependency: `"nom-ui": "github:digitalSloth/nom-ui"` in `package.json`. Components import it by its bare package name (`import { Button } from 'nom-ui'`).
+The shared shadcn-vue component library lives in a separate repository and is consumed as an external dependency: `"nom-ui-vue": "^1.0.1"` in `package.json`. Components import it by its bare package name (`import { Button } from 'nom-ui-vue'`).
 
 Two Vite configs drive the two targets:
 
@@ -22,7 +22,7 @@ Two Vite configs drive the two targets:
 | Web       | `vite.config.web.ts`       | `dist/`           | Vue + Tailwind + node polyfills; custom plugin copies the SDK's PoW assets (see below) |
 | Extension | `vite.config.extension.ts` | `dist-extension/` | Uses `@crxjs/vite-plugin` with `manifest.json`                                         |
 
-Both configs define a single `@` alias mapping to `src/` (`resolve.alias`). `nom-ui` is resolved from `node_modules` like any other dependency; the web config also lists it in `optimizeDeps.exclude`.
+Both configs define a single `@` alias mapping to `src/` (`resolve.alias`). `nom-ui-vue` is resolved from `node_modules` like any other dependency; the web config also lists it in `optimizeDeps.exclude`.
 
 ### Proof-of-work assets
 
@@ -32,7 +32,7 @@ Both configs define a single `@` alias mapping to `src/` (`resolve.alias`). `nom
 
 ```
 Components / Pages (src/apps/<app>/, src/shared/)
-        │  import from @/core, @/shared and nom-ui
+        │  import from @/core, @/shared and nom-ui-vue
         ▼
 Composables (src/core/composables)        ← reactive Vue wrappers
         │  call Service.getInstance()
@@ -50,7 +50,7 @@ The boundary between layers is deliberate and enforced by the barrel file. `src/
 
 | Folder                | Holds                                                                                                                                          | May import                     |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `src/apps/small/`     | The small app's pages, components, `smallRoutes`, `TabBar` and `SmallHost`                                                                     | `@/core`, `@/shared`, `@/config`, `@/types`, `nom-ui` |
+| `src/apps/small/`     | The small app's pages, components, `smallRoutes`, `TabBar` and `SmallHost`                                                                     | `@/core`, `@/shared`, `@/config`, `@/types`, `nom-ui-vue` |
 | `src/apps/extension/` | The extension host: surfaces, approval window, side panel approvals, WalletConnect window, Locked, `useExtensionShell` and its router          | `small`, `core`, `shared`      |
 | `src/apps/web/`       | The web host and the large app: `WebApp.vue`, `useWebShell`, `useWebSession`, `SmallLayout`, `WebLayout`, the sidebar, large pages and dialogs | `small`, `core`, `shared`      |
 

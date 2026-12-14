@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { InfoIcon, TriangleAlertIcon } from 'lucide-vue-next'
-import { Address } from 'nom-ui'
+import { Address } from 'nom-ui-vue'
 import type { PendingApproval } from '@/core'
 import { MESSAGE_WARNINGS, POW_LIMIT_NOTE, messageApprovalView } from '@/core/message-approval-view'
 import { useDynamicPlasma } from '@/core/composables/useDynamicPlasma'

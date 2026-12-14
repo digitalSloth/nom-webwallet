@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Amount, Button, Skeleton, Spinner, TxDirection, TxStatus } from 'nom-ui'
+import { Amount, Button, Skeleton, Spinner, TxDirection, TxStatus } from 'nom-ui-vue'
 import { addNumberDecimals } from 'znn-typescript-sdk'
 import { useAccountHistory, useTrackedTransactions } from '@/core'
 import {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onTxProgress, useOwnedTokens, useWallet } from '@/core'
-import { Address, Alert, Badge, Button, Spinner, TokenIcon } from 'nom-ui'
+import { Address, Alert, Badge, Button, Spinner, TokenIcon } from 'nom-ui-vue'
 import { PlusIcon, WalletIcon } from 'lucide-vue-next'
 import TokenActionDialog from '../components/TokenActionDialog.vue'
 import { ownedRow } from '../lib/owned-tokens'

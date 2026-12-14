@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Address, Amount, Badge, Button, Input, Switch, useToast } from 'nom-ui'
+import { Address, Amount, Badge, Button, Input, Switch, useToast } from 'nom-ui-vue'
 import { CheckIcon, PencilIcon, XIcon } from 'lucide-vue-next'
 import { useAccountBalances, useWallet } from '@/core'
 import { shortAddress } from '@/shared/lib/format'

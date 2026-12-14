@@ -11,7 +11,7 @@ import {
   SelectValue,
   Switch,
   useToast,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { ChevronRightIcon, LockIcon } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 

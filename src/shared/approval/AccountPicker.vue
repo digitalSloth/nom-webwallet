@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { CheckIcon, LockIcon, LockOpenIcon } from 'lucide-vue-next'
-import { Button } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { shortAddress } from '../lib/format'
 

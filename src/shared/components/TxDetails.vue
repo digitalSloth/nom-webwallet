@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useNetwork, useWallet } from '@/core'
 import type { TrackedEntry } from '@/core'
-import { Address } from 'nom-ui'
+import { Address } from 'nom-ui-vue'
 import TxTimeline from './TxTimeline.vue'
 import { formatAmount } from '../lib/amount'
 import { explorerBlockUrl, shortAddress } from '../lib/format'

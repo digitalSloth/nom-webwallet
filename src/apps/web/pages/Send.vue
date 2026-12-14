@@ -9,7 +9,7 @@ import {
   useTransaction,
   useWallet,
 } from '@/core'
-import { Address, Alert, Amount, Button, Input, Spinner, TokenIcon } from 'nom-ui'
+import { Address, Alert, Amount, Button, Input, Spinner, TokenIcon } from 'nom-ui-vue'
 import { WalletIcon } from 'lucide-vue-next'
 import { ZNN_ZTS } from 'znn-typescript-sdk'
 import { PublishRejectedError, SEND_TIMEOUT_MESSAGE } from '@/core/transaction-service'

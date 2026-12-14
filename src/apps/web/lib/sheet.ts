@@ -3,7 +3,7 @@
 // styles.
 
 /**
- * nom-ui DialogContent: a centred 480 px modal on desktop, a bottom
+ * nom-ui-vue DialogContent: a centred 480 px modal on desktop, a bottom
  * sheet on phones.
  */
 export const SHEET_DIALOG =

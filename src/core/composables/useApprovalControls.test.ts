@@ -28,7 +28,7 @@ const toastDismiss = vi.fn()
 
 vi.mock('@/core/composables/useWallet', () => ({ useWallet: () => wallet }))
 vi.mock('@/core/composables/useDappApprovals', () => ({ useDappApprovals: () => approvals }))
-vi.mock('nom-ui', () => ({
+vi.mock('nom-ui-vue', () => ({
   useToast: () => ({
     show: toastShow,
     toast: { error: toastError, dismiss: toastDismiss },

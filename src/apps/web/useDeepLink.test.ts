@@ -32,7 +32,7 @@ const nodes = vi.hoisted(() => ({
 }))
 
 vi.mock('vue-router', () => ({ useRoute: () => route.value, useRouter: () => router }))
-vi.mock('nom-ui', () => ({ useToast: () => toast }))
+vi.mock('nom-ui-vue', () => ({ useToast: () => toast }))
 vi.mock('@/core', async () => ({
   NodeChainMismatchError: MismatchError,
   useNetwork: () => network,

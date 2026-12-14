@@ -10,7 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { canManage } from '../lib/wallet-dialog'
 import { SHEET_DIALOG, SHEET_FOOTER } from '../lib/sheet'

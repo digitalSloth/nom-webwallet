@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, Input, Popover, PopoverContent, PopoverTrigger, useToast, ZnnLogo } from 'nom-ui'
+import { Button, Input, Popover, PopoverContent, PopoverTrigger, useToast } from 'nom-ui-vue'
+import WalletMark from '@/shared/components/WalletMark.vue'
 import { ChevronDownIcon, ExternalLinkIcon, EyeIcon, EyeOffIcon } from 'lucide-vue-next'
 import { useAutoLock, useUnlockTarget, useWallet } from '@/core'
 import { surface } from '../surface'
@@ -142,7 +143,7 @@ watch(
       </div>
 
       <div class="flex flex-col items-center gap-3 px-6 pt-6 pb-6">
-        <ZnnLogo class="h-14 w-auto" />
+        <WalletMark class="size-14" />
         <h1 class="text-xl font-semibold">Welcome back</h1>
 
         <Popover v-model:open="pickerOpen">

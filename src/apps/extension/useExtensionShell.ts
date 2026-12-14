@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useTheme } from 'nom-ui'
+import { useTheme } from 'nom-ui-vue'
 import {
   onTxProgress,
   resumeTracking,

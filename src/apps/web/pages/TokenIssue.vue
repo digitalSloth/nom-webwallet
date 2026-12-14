@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useAccount, useNetwork, useOwnedTokens, useWallet } from '@/core'
-import { Address, Alert, Button, Input, Spinner, Switch, TokenIcon } from 'nom-ui'
+import { Address, Alert, Button, Input, Spinner, Switch, TokenIcon } from 'nom-ui-vue'
 import { ChevronLeftIcon, WalletIcon } from 'lucide-vue-next'
 import { urlHost } from '@/shared/lib/format'
 import { runContractAction } from '../lib/contract-action'

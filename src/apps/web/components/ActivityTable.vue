@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Address, Alert, Amount, Button, Skeleton, TxDirection, TxStatus } from 'nom-ui'
+import { Address, Alert, Amount, Button, Skeleton, TxDirection, TxStatus } from 'nom-ui-vue'
 import { activityLabel } from '@/core'
 import type { ActivityRow } from '@/core'
 import { formatAmount } from '@/shared/lib/amount'

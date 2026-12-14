@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useNetwork, useNodes } from '@/core'
 import { CONNECT_TIMEOUT_MS } from '@/config'
-import { Button, Input } from 'nom-ui'
+import { Button, Input } from 'nom-ui-vue'
 
 const network = useNetwork()
 const nodes = useNodes()

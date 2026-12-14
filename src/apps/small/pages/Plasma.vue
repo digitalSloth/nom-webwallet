@@ -16,7 +16,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { WalletIcon, ZapIcon } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 import { trackSend } from '@/shared/lib/unresolved-send'

@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@import "nom-ui/style.css";
-@source "../node_modules/nom-ui/src";
+@import "nom-ui-vue/style.css";
+@source "../node_modules/nom-ui-vue/src";
 
 @custom-variant phone {
   @media (width < 901px) {
@@ -15,7 +15,7 @@
 
 /* Tailwind 4 gives buttons the default cursor. Plain <button> elements
    (wallet switcher rows, settings footer actions) get the pointer that
-   nom-ui's Button already sets. */
+   nom-ui-vue's Button already sets. */
 @layer base {
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']) {

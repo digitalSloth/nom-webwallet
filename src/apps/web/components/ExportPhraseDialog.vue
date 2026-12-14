@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { useTimedReveal } from '../lib/timed-reveal'
 import { canManage } from '../lib/wallet-dialog'

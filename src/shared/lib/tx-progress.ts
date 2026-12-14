@@ -7,9 +7,9 @@ export type TxKind = 'transfer' | 'contract' | 'receive'
 export interface TxProgress {
   /** Timeline steps complete. */
   reached: 0 | 1 | 2 | 3
-  /** nom-ui TxStatus `status`. */
+  /** nom-ui-vue TxStatus `status`. */
   status: 'pending' | 'confirming' | 'success' | 'failed'
-  /** nom-ui TxStatus `label`. */
+  /** nom-ui-vue TxStatus `label`. */
   label: string
   /** One-line description. */
   text: string

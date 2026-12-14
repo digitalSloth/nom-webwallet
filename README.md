@@ -22,7 +22,7 @@ Your keys stay on your device. Wallets are encrypted with a password you choose,
 ### Prerequisites
 
 - **Node.js** 20.19+ or 22.12+ (required by Vite 7)
-- **npm** (used to install dependencies, including `nom-ui` from GitHub)
+- **npm** (used to install dependencies, including `nom-ui-vue`)
 
 ### Install
 
@@ -101,7 +101,7 @@ The extension's approval window and its WalletConnect window are both separate p
 - **Tailwind CSS 4** with **shadcn-vue** / **Reka UI** components
 - **TypeScript** (strict mode)
 - **znn-typescript-sdk** for Zenon Network connectivity
-- **nom-ui** — external shadcn-vue shared component library (`github:digitalSloth/nom-ui`)
+- **nom-ui-vue** — external shadcn-vue shared component library (installed from npm)
 
 ## Project Layout
 

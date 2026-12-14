@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   set: vi.fn(),
 }))
 
-vi.mock('nom-ui', () => ({ useToast: () => ({ toast: mocks.toast }) }))
+vi.mock('nom-ui-vue', () => ({ useToast: () => ({ toast: mocks.toast }) }))
 vi.mock('../transaction-service', () => ({
   TransactionService: { getInstance: () => ({ getAccountBlock: mocks.getAccountBlock }) },
 }))

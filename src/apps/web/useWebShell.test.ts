@@ -25,7 +25,7 @@ vi.mock('vue', async (importOriginal) => ({
 }))
 
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
-vi.mock('nom-ui', () => ({
+vi.mock('nom-ui-vue', () => ({
   useTheme: () => ({ initTheme: vi.fn() }),
   useToast: () => ({ show }),
 }))

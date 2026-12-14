@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Button } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
 import {
   CheckIcon,
   ChevronDownIcon,

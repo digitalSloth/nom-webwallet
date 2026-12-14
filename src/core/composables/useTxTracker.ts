@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import type { ComputedRef } from 'vue'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import type { AccountBlockTemplate } from 'znn-typescript-sdk'
 import { getSendRecorder } from '../send-recorder'
 import type { TxMeta } from '../send-recorder'

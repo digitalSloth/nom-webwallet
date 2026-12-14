@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import { useDappApprovals } from './useDappApprovals'
 import { useStickyToast } from './useStickyToast'
 import { useUnlockTarget } from './useUnlockTarget'

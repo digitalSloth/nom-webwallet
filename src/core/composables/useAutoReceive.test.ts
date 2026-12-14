@@ -52,7 +52,7 @@ vi.mock('../transaction-service', () => ({
   },
   SendSuspendedError: class SendSuspendedError extends Error {},
 }))
-vi.mock('nom-ui', () => ({ useToast: () => ({ toast: mocks.toast }) }))
+vi.mock('nom-ui-vue', () => ({ useToast: () => ({ toast: mocks.toast }) }))
 vi.mock('../web-session', () => ({ noteActivity: mocks.noteActivity }))
 vi.mock('../key-cache', () => ({ noteActivity: mocks.noteActivity }))
 vi.mock('./useAutoReceiveSetting', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Skeleton } from 'nom-ui'
+import { Skeleton } from 'nom-ui-vue'
 </script>
 
 <template>

@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useWalletConnect } from '@/core'
 import { startWalletConnectHostBridge } from '@/core/walletconnect-bridge'
-import { Button, Input, useToast } from 'nom-ui'
+import { Button, Input, useToast } from 'nom-ui-vue'
 import ApprovalFrame from '../approval/ApprovalFrame.vue'
 import ApprovalHost from '../approval/ApprovalHost.vue'
 import PopupFrame from '../components/PopupFrame.vue'

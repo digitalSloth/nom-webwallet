@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { trackRejected, useAccount, useNetwork, useTransaction, useWallet } from '@/core'
-import { Address, Alert, Button, Spinner, TokenIcon } from 'nom-ui'
+import { Address, Alert, Button, Spinner, TokenIcon } from 'nom-ui-vue'
 import { PublishRejectedError, SEND_TIMEOUT_MESSAGE } from '@/core/transaction-service'
 import PageHeader from '../components/PageHeader.vue'
 import PlasmaNotice from '../components/PlasmaNotice.vue'

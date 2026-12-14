@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Amount, Skeleton, TokenIcon } from 'nom-ui'
+import { Amount, Skeleton, TokenIcon } from 'nom-ui-vue'
 import { addNumberDecimals, QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
 import type { BalanceInfo } from '@/types'
 

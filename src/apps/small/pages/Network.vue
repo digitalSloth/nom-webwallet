@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNetwork, useNodes } from '@/core'
-import { Button, Input } from 'nom-ui'
+import { Button, Input } from 'nom-ui-vue'
 import { PencilIcon, TrashIcon } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAccountBalances, useWallet } from '@/core'
-import { Amount, Button, useToast } from 'nom-ui'
+import { Amount, Button, useToast } from 'nom-ui-vue'
 import { CheckIcon, LockIcon, LockOpenIcon, PlusIcon } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 import { accountCountLabel, shortAddress } from '@/shared/lib/format'

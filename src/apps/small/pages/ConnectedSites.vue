@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { WALLETCONNECT_ENABLED } from '@/config'
 import { useConnectedSites } from '@/core/composables/useConnectedSites'
 import { useWalletConnectSessions } from '@/core/composables/useWalletConnectSessions'
-import { Button, Input, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from 'nom-ui'
+import { Button, Input, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from 'nom-ui-vue'
 import PageHeader from '../components/PageHeader.vue'
 import { relativeTime, shortAddress, urlHost } from '@/shared/lib/format'
 

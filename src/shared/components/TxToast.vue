@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { TxStatus } from 'nom-ui'
+import { TxStatus } from 'nom-ui-vue'
 import { useTrackedTransactions, useWallet } from '@/core'
 import { toastEntry, txKind, txProgress } from '../lib/tx-progress'
 

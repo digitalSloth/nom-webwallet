@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useWallet } from '@/core'
-import { Alert, AlertDescription, Button, CopyButton, Input } from 'nom-ui'
+import { Alert, AlertDescription, Button, CopyButton, Input } from 'nom-ui-vue'
 import { TriangleAlertIcon } from 'lucide-vue-next'
 import { canManage, WALLET_LOCKED_MESSAGE } from '@/shared/lib/manage-wallet'
 import PageHeader from '../components/PageHeader.vue'

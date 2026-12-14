@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { LockIcon } from 'lucide-vue-next'
-import { Badge, Button, Input } from 'nom-ui'
+import { Badge, Button, Input } from 'nom-ui-vue'
 import { useApprovalControls, useDappApprovals, useWallet } from '@/core'
 import AccountPicker from '@/shared/approval/AccountPicker.vue'
 import ApprovalFrame from './ApprovalFrame.vue'

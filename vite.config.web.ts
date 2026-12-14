@@ -23,7 +23,7 @@ export default defineConfig({
         global: 'globalThis',
       },
     },
-    exclude: ['nom-ui'],
+    exclude: ['nom-ui-vue'],
   },
   worker: {
     format: 'es',

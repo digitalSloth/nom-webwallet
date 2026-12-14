@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Input, Popover, PopoverContent, PopoverTrigger, ZnnLogo } from 'nom-ui'
+import { Button, Input, Popover, PopoverContent, PopoverTrigger } from 'nom-ui-vue'
+import WalletMark from '@/shared/components/WalletMark.vue'
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from 'lucide-vue-next'
 import { useAutoLock, useUnlockTarget, useWallet } from '@/core'
 import { usePhoneLayout } from '../breakpoint'
@@ -82,7 +83,7 @@ async function submit(): Promise<void> {
       :class="phone ? 'min-h-full justify-center py-6' : 'pt-[140px] pb-12'"
     >
       <div class="flex flex-col items-center gap-3 text-center">
-        <ZnnLogo class="size-14" />
+        <WalletMark class="size-14" />
         <h1 class="mt-2 text-[26px] font-semibold">Welcome back</h1>
 
         <Popover v-if="canChoose" v-model:open="pickerOpen">

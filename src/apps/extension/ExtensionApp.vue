@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Toaster, TooltipProvider } from 'nom-ui'
+import { Toaster, TooltipProvider } from 'nom-ui-vue'
 import { useDappApprovals } from '@/core'
 import ApprovalHost from './approval/ApprovalHost.vue'
 import { dismissOpenLayers } from './approval/dismiss-layers'

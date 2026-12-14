@@ -10,7 +10,7 @@ import {
   DialogTitle,
   Input,
   useToast,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { usePasswordStrength, useWallet } from '@/core'
 import PasswordStrengthMeter from '@/shared/components/PasswordStrengthMeter.vue'
 import { canManage } from '../lib/wallet-dialog'

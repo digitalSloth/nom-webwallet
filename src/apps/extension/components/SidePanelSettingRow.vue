@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Switch, useToast } from 'nom-ui'
+import { Switch, useToast } from 'nom-ui-vue'
 import { useSidePanelSetting } from '../useSidePanelSetting'
 
 const toast = useToast()

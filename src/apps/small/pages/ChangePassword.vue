@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { usePasswordStrength, useWallet } from '@/core'
-import { Button, Input, useToast } from 'nom-ui'
+import { Button, Input, useToast } from 'nom-ui-vue'
 import { canManage, WALLET_LOCKED_MESSAGE } from '@/shared/lib/manage-wallet'
 import PageHeader from '../components/PageHeader.vue'
 import { leaveAllowed } from '../routes'

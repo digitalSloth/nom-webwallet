@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTrackedTransactions } from '@/core'
-import { Button, TxStatus } from 'nom-ui'
+import { Button, TxStatus } from 'nom-ui-vue'
 import TxDetails from '@/shared/components/TxDetails.vue'
 import { txKind, txProgress } from '@/shared/lib/tx-progress'
 

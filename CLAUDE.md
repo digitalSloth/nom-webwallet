@@ -10,7 +10,7 @@ A cryptocurrency wallet for the Zenon Network, supporting both browser extension
 - **Language**: TypeScript (strict mode)
 - **Blockchain**: znn-typescript-sdk (Zenon Network)
 - **Package Manager**: npm
-- **UI Library**: `nom-ui` — external shadcn-vue component library (`github:digitalSloth/nom-ui`)
+- **UI Library**: `nom-ui-vue` — external shadcn-vue component library (installed from npm)
 
 ## Project Structure
 
@@ -52,7 +52,7 @@ npm run format            # Prettier
 
 **Storage Abstraction**: `StorageAdapter` interface with `LocalStorageAdapter` (web) and `ChromeStorageAdapter` (extension). `StorageService` picks the adapter at startup.
 
-**App folders**: `src/apps/small/` holds the small app's pages, components, `smallRoutes`, `TabBar` and `SmallHost`, and imports no web or extension code (only `@/core`, `@/shared`, `@/config`, `@/types` and `nom-ui`). `src/apps/extension/` holds the extension host: surfaces, approval window, side panel approvals, WalletConnect window, Locked, `useExtensionShell` and its router. `src/apps/web/` holds the web host and the large app: `WebApp.vue`, `useWebShell`, `useWebSession`, `SmallLayout`, `WebLayout`, the sidebar, large pages and dialogs. Both hosts import `small`, `core` and `shared`.
+**App folders**: `src/apps/small/` holds the small app's pages, components, `smallRoutes`, `TabBar` and `SmallHost`, and imports no web or extension code (only `@/core`, `@/shared`, `@/config`, `@/types` and `nom-ui-vue`). `src/apps/extension/` holds the extension host: surfaces, approval window, side panel approvals, WalletConnect window, Locked, `useExtensionShell` and its router. `src/apps/web/` holds the web host and the large app: `WebApp.vue`, `useWebShell`, `useWebSession`, `SmallLayout`, `WebLayout`, the sidebar, large pages and dialogs. Both hosts import `small`, `core` and `shared`.
 
 **Entry Points**: `src/apps/web/` (web app, `index.html`) and `src/apps/extension/` (popup, `popup.html`) each have their own `main.ts`, root layout and router. Both start through `bootstrapApp` (`src/app-shell/bootstrap.ts`). The web root (`WebApp.vue`) calls `useWebShell` (startup, watchers, the web `SmallHost` and the resize fallback) and `useWebSession` (lock gate), renders `SmallLayout` (the small app and its tab bar) at 900 px and below and `WebLayout` (sidebar and large pages) above, and mounts the dApp request dialog and the network link dialog (`useDeepLink`) above both and the locked overlay. `sidepanel.html` also runs the extension app, as the side panel surface. The side panel shows dApp requests from tabs in its own window over its current page (`approval/panel-approvals.ts`); other requests use the approval window. The extension's approval window is a third entry (`approve.html`). The small app's pages reach host features (place label, version, unlock, the connections row, extra Settings rows) through `SmallHost` (`src/apps/small/host.ts`), which `useExtensionShell` and `ApproveApp.vue` provide through `provideExtensionHost`, and `useWebShell` through `provideWebHost`; Locked and WalletConnectWindow stay in `src/apps/extension/`. Surface-free helpers and components live in `src/shared/`; `npm run lint` fails when the web app imports extension code, the extension imports web code, `src/apps/small/` imports web or extension code or reads `chrome` or `__IS_EXTENSION__`, or `src/core/` or `src/shared/` imports `src/apps/`.
 

@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import { CONNECT_TIMEOUT_MS } from '@/config'
 import { NodeChainMismatchError, useNetwork, useNodes } from '@/core'
 import { isBuiltInNode } from '@/core/custom-nodes'

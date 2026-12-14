@@ -2,7 +2,7 @@
 import { computed, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAutoLock, useAutoReceiveSetting, useNetwork, useWallet } from '@/core'
-import { Button, Switch, useTheme, useToast } from 'nom-ui'
+import { Button, Switch, useTheme, useToast } from 'nom-ui-vue'
 import {
   ChevronRightIcon,
   GlobeIcon,

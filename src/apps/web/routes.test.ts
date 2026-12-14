@@ -22,7 +22,7 @@ const wallet = vi.hoisted(() => ({
 const show = vi.hoisted(() => vi.fn())
 
 vi.mock('@/core', () => ({ useWallet: () => wallet }))
-vi.mock('nom-ui', () => ({ useToast: () => ({ show }) }))
+vi.mock('nom-ui-vue', () => ({ useToast: () => ({ show }) }))
 
 for (const page of [
   'Send',

@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AccountBlock } from 'znn-typescript-sdk'
 import { useAccount, useIncoming, useWallet } from '@/core'
-import { Address, Alert, Amount, Button, CopyButton, Spinner, TokenIcon } from 'nom-ui'
+import { Address, Alert, Amount, Button, CopyButton, Spinner, TokenIcon } from 'nom-ui-vue'
 import { WalletIcon } from 'lucide-vue-next'
 import QrCode from '@/shared/components/QrCode.vue'
 import { formatAmount } from '@/shared/lib/amount'
@@ -101,17 +101,14 @@ async function downloadQr(): Promise<void> {
     </div>
 
     <div v-else class="flex flex-wrap items-start gap-5">
-      <section
-        aria-label="Your address"
-        class="flex flex-[1_1_320px] flex-col items-center gap-4 rounded-xl border bg-card p-6 shadow-md"
-      >
+      <section aria-label="Your address" class="flex flex-[1_1_320px] flex-col items-center gap-4">
         <QrCode :value="active()!" class="size-[220px]! p-3!" />
         <span class="text-ledger text-muted-foreground">{{ accountLine }}</span>
         <span class="max-w-[320px] text-center font-mono text-[15px] leading-relaxed break-all">
           {{ active() }}
         </span>
         <div class="grid w-full max-w-[320px] grid-cols-2 gap-2">
-          <CopyButton :value="active()!" class="w-full">Copy address</CopyButton>
+          <CopyButton :value="active()!" variant="outline" size="default" class="w-full" />
           <Button variant="outline" class="w-full" @click="downloadQr">Download QR</Button>
         </div>
         <Alert v-if="qrError" variant="destructive" class="w-full max-w-[320px] text-sm">

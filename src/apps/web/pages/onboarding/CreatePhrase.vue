@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Checkbox, CopyButton } from 'nom-ui'
+import { Button, Checkbox, CopyButton } from 'nom-ui-vue'
 import { EyeIcon } from 'lucide-vue-next'
 import { ensureCreateMnemonic, getSetupDraft } from '@/shared/lib/create-draft'
 import OnboardingLayout from './OnboardingLayout.vue'

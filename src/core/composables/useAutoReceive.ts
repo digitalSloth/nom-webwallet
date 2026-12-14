@@ -1,5 +1,5 @@
 import { computed, watch } from 'vue'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import { QSR_ZTS, ZNN_ZTS } from 'znn-typescript-sdk'
 import type { AccountBlock } from 'znn-typescript-sdk'
 import {

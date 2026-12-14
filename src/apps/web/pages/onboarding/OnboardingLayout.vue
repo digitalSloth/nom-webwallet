@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ZnnLogo } from 'nom-ui'
+import WalletMark from '@/shared/components/WalletMark.vue'
 
 defineProps<{ label?: 'Create wallet' | 'Import wallet'; step?: number; steps?: number }>()
 </script>
@@ -16,7 +16,7 @@ defineProps<{ label?: 'Create wallet' | 'Import wallet'; step?: number; steps?: 
     "
   >
     <div class="flex items-center gap-2.5">
-      <ZnnLogo class="size-8" />
+      <WalletMark class="size-8" />
       <span class="text-lg font-bold">NoM Wallet</span>
     </div>
 

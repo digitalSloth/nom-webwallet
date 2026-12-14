@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useWallet } from '@/core'
-import { Button, Checkbox } from 'nom-ui'
+import { Button, Checkbox } from 'nom-ui-vue'
 import { Trash2Icon } from 'lucide-vue-next'
 import { canManage, WALLET_LOCKED_MESSAGE } from '@/shared/lib/manage-wallet'
 import PageHeader from '../components/PageHeader.vue'

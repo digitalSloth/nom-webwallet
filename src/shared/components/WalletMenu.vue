@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Amount, Popover, PopoverContent, PopoverTrigger, useToast } from 'nom-ui'
+import { Amount, Popover, PopoverContent, PopoverTrigger, useToast } from 'nom-ui-vue'
 import { useAccountBalances, useWallet } from '@/core'
 import { shortAddress } from '@/shared/lib/format'
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRaw } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, Input, useToast } from 'nom-ui'
+import { Button, Input, useToast } from 'nom-ui-vue'
 import { CheckIcon, EyeIcon, EyeOffIcon } from 'lucide-vue-next'
 import { estimatePasswordStrength, usePasswordStrength, useWallet } from '@/core'
 import { EMPTY_PASSWORD_STRENGTH } from '@/core/password-strength'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import SetupHeader from '../components/SetupHeader.vue'
 import { clearSetupDraft, getSetupDraft } from '@/shared/lib/create-draft'

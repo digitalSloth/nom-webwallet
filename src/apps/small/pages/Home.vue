@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccount, useNetwork, useWallet } from '@/core'
-import { Amount, Button, Tabs, TabsContent, TabsList, TabsTrigger, TokenIcon } from 'nom-ui'
+import { Amount, Button, Tabs, TabsContent, TabsList, TabsTrigger, TokenIcon } from 'nom-ui-vue'
 import { WalletIcon } from 'lucide-vue-next'
 import PopupHeader from '../components/PopupHeader.vue'
 import StatusBar from '../components/StatusBar.vue'

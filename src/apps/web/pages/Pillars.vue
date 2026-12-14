@@ -15,7 +15,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { LandmarkIcon, WalletIcon } from 'lucide-vue-next'
 import { formatAmount } from '@/shared/lib/amount'
 import { explorerAccountUrl } from '@/shared/lib/format'

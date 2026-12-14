@@ -17,7 +17,7 @@ import {
   Spinner,
   Switch,
   TokenIcon,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { urlHost } from '@/shared/lib/format'
 import { runContractAction } from '../lib/contract-action'
 import { groupedAmount } from '../lib/owned-tokens'

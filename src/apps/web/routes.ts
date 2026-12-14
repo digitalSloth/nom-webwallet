@@ -5,7 +5,7 @@ import {
   type Router,
   type RouterHistory,
 } from 'vue-router'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { smallRoutes } from '@/apps/small/routes'
 import { clearSetupDraftOutside } from '@/shared/lib/create-draft'

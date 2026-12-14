@@ -9,7 +9,7 @@ import {
   useStake,
   useWallet,
 } from '@/core'
-import { Alert, Amount, Button, Spinner, TokenIcon } from 'nom-ui'
+import { Alert, Amount, Button, Spinner, TokenIcon } from 'nom-ui-vue'
 import { WalletIcon } from 'lucide-vue-next'
 import { formatAmount } from '@/shared/lib/amount'
 import { shortAddress, urlHost } from '@/shared/lib/format'

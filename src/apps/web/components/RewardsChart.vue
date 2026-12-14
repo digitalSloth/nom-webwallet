@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { REWARD_SOURCE_LABELS } from '@/core'
 import type { RewardEpoch } from '@/core'
-import { Tabs, TabsList, TabsTrigger } from 'nom-ui'
+import { Tabs, TabsList, TabsTrigger } from 'nom-ui-vue'
 import { formatAmount } from '@/shared/lib/amount'
 import {
   axisTicks,

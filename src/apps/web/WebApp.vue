@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Toaster, TooltipProvider } from 'nom-ui'
+import { Toaster, TooltipProvider } from 'nom-ui-vue'
 import HomeSkeleton from '@/apps/small/components/HomeSkeleton.vue'
 import AppSkeleton from './components/AppSkeleton.vue'
 import DappRequestDialog from './components/DappRequestDialog.vue'

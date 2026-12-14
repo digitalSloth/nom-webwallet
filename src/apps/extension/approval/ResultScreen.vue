@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Address, Button, TxStatus } from 'nom-ui'
+import { Address, Button, TxStatus } from 'nom-ui-vue'
 import { useTrackedTransactions } from '@/core'
 import ApprovalFrame from './ApprovalFrame.vue'
 import TxDetails from '@/shared/components/TxDetails.vue'

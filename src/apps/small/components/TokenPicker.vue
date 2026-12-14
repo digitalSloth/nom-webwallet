@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Amount, Popover, PopoverContent, PopoverTrigger, TokenIcon } from 'nom-ui'
+import { Amount, Popover, PopoverContent, PopoverTrigger, TokenIcon } from 'nom-ui-vue'
 import { ChevronDownIcon } from 'lucide-vue-next'
 import type { BalanceInfo } from '@/types'
 import { formatAmount } from '@/shared/lib/amount'

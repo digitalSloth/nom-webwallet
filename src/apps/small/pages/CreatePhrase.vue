@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Checkbox, CopyButton } from 'nom-ui'
+import { Button, Checkbox, CopyButton } from 'nom-ui-vue'
 import { EyeIcon } from 'lucide-vue-next'
 import SetupHeader from '../components/SetupHeader.vue'
 import { ensureCreateMnemonic, getSetupDraft } from '@/shared/lib/create-draft'

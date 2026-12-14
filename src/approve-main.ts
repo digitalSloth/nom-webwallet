@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer'
 import { createApp } from 'vue'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import ApproveApp from './ApproveApp.vue'
 import { initExtensionDocument } from '@/apps/extension/init'
 import './style.css'

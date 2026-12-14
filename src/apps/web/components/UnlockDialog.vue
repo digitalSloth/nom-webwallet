@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { SHEET_DIALOG, SHEET_FOOTER } from '../lib/sheet'
 

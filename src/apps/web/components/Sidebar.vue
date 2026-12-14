@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Badge, ZnnLogo } from 'nom-ui'
+import { Badge } from 'nom-ui-vue'
+import WalletMark from '@/shared/components/WalletMark.vue'
 import { ChevronsUpDownIcon, LockIcon, SettingsIcon, ZapIcon } from 'lucide-vue-next'
 import { networkLabel, urlHost } from '@/shared/lib/format'
 import { isNavItemActive, navItems } from '../nav'
@@ -40,7 +41,7 @@ const plasmaClass = computed(() => {
     class="flex flex-col gap-[18px] border-r border-sidebar-border bg-sidebar px-4 py-5 text-foreground"
   >
     <div class="flex items-center gap-2.5 px-2">
-      <ZnnLogo class="size-6" />
+      <WalletMark class="size-6" />
       <span class="text-base font-bold">NoM Wallet</span>
     </div>
 

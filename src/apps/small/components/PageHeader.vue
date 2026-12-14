@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
 import { ChevronLeftIcon } from 'lucide-vue-next'
 
 defineProps<{ title: string; backDisabled?: boolean; topLevel?: boolean }>()

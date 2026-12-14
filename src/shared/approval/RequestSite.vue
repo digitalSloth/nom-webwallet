@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PendingApproval } from '@/core'
-import { Badge } from 'nom-ui'
+import { Badge } from 'nom-ui-vue'
 import {
   approvalPeerIcon,
   isInsecurePageRequest,

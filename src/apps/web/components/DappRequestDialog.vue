@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { useApprovalControls, useDappApprovals, useWallet } from '@/core'
 import AccountPicker from '@/shared/approval/AccountPicker.vue'
 import ConnectScreen from '@/shared/approval/ConnectScreen.vue'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Alert, AlertDescription, Button, Input, useToast } from 'nom-ui'
+import { Alert, AlertDescription, Button, Input, useToast } from 'nom-ui-vue'
 import { useWallet, useWalletConnect } from '@/core'
 import { sessionDetail, sessionRows } from '../lib/connected-apps'
 

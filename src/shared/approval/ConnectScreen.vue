@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CheckIcon, XIcon } from 'lucide-vue-next'
-import { Address, Button } from 'nom-ui'
+import { Address, Button } from 'nom-ui-vue'
 import { useNetwork } from '@/core'
 import type { PendingApproval } from '@/core'
 import RequestSite from './RequestSite.vue'

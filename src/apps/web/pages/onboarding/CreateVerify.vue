@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
 import { useWallet } from '@/core'
 import { clearSetupDraft, getSetupDraft } from '@/shared/lib/create-draft'
 import { allChallengesPassed, cryptoRandom, pickChallenges } from '@/shared/lib/verify-phrase'

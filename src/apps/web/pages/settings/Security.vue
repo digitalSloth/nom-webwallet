@@ -11,7 +11,7 @@ import {
   Switch,
   useTheme,
   useToast,
-} from 'nom-ui'
+} from 'nom-ui-vue'
 import { ChevronRightIcon } from 'lucide-vue-next'
 
 const CHOICES = [

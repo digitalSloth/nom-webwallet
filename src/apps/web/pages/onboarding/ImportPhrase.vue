@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Textarea } from 'nom-ui'
+import { Button, Textarea } from 'nom-ui-vue'
 import { CheckIcon, ClipboardPasteIcon, EyeIcon, ShieldCheckIcon } from 'lucide-vue-next'
 import { getSetupDraft, startImportDraft } from '@/shared/lib/create-draft'
 import { checkPhrase, phraseStatus } from '@/shared/lib/phrase'

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWallet } from '@/core'
-import { Badge, Button, Input, Switch, useToast } from 'nom-ui'
+import { Badge, Button, Input, Switch, useToast } from 'nom-ui-vue'
 import { CheckIcon, ChevronRightIcon, PencilIcon, PlusIcon, XIcon } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 import { shortAddress } from '@/shared/lib/format'

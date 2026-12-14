@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import { createApp, type Component } from 'vue'
 import type { Router } from 'vue-router'
-import { useToast } from 'nom-ui'
+import { useToast } from 'nom-ui-vue'
 import '@/style.css'
 
 // Make Buffer available globally for SDK

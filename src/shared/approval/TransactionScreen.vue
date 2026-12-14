@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { InfoIcon } from 'lucide-vue-next'
-import { Address, TokenIcon } from 'nom-ui'
+import { Address, TokenIcon } from 'nom-ui-vue'
 import { usePlasmaLevel } from '@/core'
 import type { PendingApproval } from '@/core'
 import {

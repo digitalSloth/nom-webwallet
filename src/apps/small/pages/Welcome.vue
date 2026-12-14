@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { Button, ZnnLogo } from 'nom-ui'
+import { Button } from 'nom-ui-vue'
+import WalletMark from '@/shared/components/WalletMark.vue'
 import { ChevronLeftIcon } from 'lucide-vue-next'
 import { useWallet } from '@/core'
 
@@ -22,7 +23,7 @@ const wallet = useWallet()
     </Button>
 
     <div class="flex flex-col items-center gap-3 px-7 pt-[72px] text-center">
-      <ZnnLogo class="h-16 w-auto" />
+      <WalletMark class="size-16" />
       <span class="text-ledger">Network of Momentum</span>
       <h1 class="text-2xl font-semibold">NoM Wallet</h1>
       <p class="text-sm text-muted-foreground">

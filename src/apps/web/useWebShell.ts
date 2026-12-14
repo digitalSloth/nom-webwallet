@@ -8,7 +8,7 @@ import {
   type InjectionKey,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useTheme, useToast } from 'nom-ui'
+import { useTheme, useToast } from 'nom-ui-vue'
 import {
   onTxProgress,
   resumeTracking,

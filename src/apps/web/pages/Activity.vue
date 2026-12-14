@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAccount, useActivityPages, useWallet } from '@/core'
-import { Button, Input } from 'nom-ui'
+import { Button, Input } from 'nom-ui-vue'
 import { WalletIcon } from 'lucide-vue-next'
 import ActivityTable from '../components/ActivityTable.vue'
 import { heightsLabel, parseBlockHash } from '../lib/activity'

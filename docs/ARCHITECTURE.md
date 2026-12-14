@@ -22,7 +22,7 @@ Two Vite configs drive the two targets:
 | Web       | `vite.config.web.ts`       | `dist/`           | Vue + Tailwind + node polyfills; custom plugin copies the SDK's PoW assets (see below) |
 | Extension | `vite.config.extension.ts` | `dist-extension/` | Uses `@crxjs/vite-plugin` with `manifest.json`                                         |
 
-Both configs define a single `@` alias mapping to `src/` (`resolve.alias`). `nom-ui-vue` is resolved from `node_modules` like any other dependency; the web config also lists it in `optimizeDeps.exclude`.
+Both configs define a single `@` alias mapping to `src/` (`resolve.alias`). `nom-ui-vue` ships compiled ES modules and is resolved and pre-bundled from `node_modules` like any other dependency.
 
 ### Proof-of-work assets
 

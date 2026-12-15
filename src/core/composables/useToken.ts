@@ -21,7 +21,7 @@ export function useToken() {
     error.value = null
 
     try {
-      const info = await tokenService.getTokenByZts(tokenStandard)
+      const info = await tokenService.findToken(tokenStandard)
       tokenInfo.value = info
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load token info'

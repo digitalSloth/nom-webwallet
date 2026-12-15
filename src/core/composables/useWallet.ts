@@ -1,6 +1,7 @@
 import {computed, ref} from 'vue'
 import {WalletService} from '../wallet-service'
 import type {Wallet} from '@/types'
+import {getSendRecorder} from '../send-recorder'
 
 // Module-level reactive state — shared across every useWallet() caller
 const wallets = ref<Wallet[]>([])
@@ -10,9 +11,11 @@ const unlockedWallets = ref<string[]>([])
 const isLoading = ref(false)
 const error = ref<string | null>(null)
 
-// Cached one-time initial load — shared so the router guard and App.vue
+// Cached one-time initial load — shared so the router guard and the app shell
 // don't each trigger a separate load on startup.
 let loadPromise: Promise<boolean> | null = null
+let latestLoad = 0
+let latestResult: Promise<boolean> = Promise.resolve(true)
 
 // Computed
 const isActiveWalletUnlocked = computed(() => {
@@ -27,13 +30,23 @@ export function useWallet() {
   // Load all wallet data
   // Resolves true when the storage read succeeded, false when it failed.
   // Callers that must know their own call's outcome read this, not the
-  // shared `error` ref, which a concurrent load resets.
-  async function loadWalletData(): Promise<boolean> {
+  // shared `error` ref, which a concurrent load resets. A load that a newer
+  // one overtook applies nothing and resolves with the newest load, so the
+  // state a caller reads afterwards is never older than its own read.
+  function loadWalletData(): Promise<boolean> {
+    const load = ++latestLoad
+    const result = readWalletData(load)
+    latestResult = result
+    return result
+  }
+
+  async function readWalletData(load: number): Promise<boolean> {
     isLoading.value = true
     error.value = null
 
     try {
       const snapshot = await walletService.getSnapshot()
+      if (load !== latestLoad) return latestResult
 
       wallets.value = snapshot.wallets
       activeWallet.value = snapshot.activeWallet
@@ -41,35 +54,21 @@ export function useWallet() {
       unlockedWallets.value = walletService.getUnlockedWallets()
       return true
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to load wallet data'
       console.error('Failed to load wallet data:', err)
+      if (load !== latestLoad) return latestResult
+      error.value = err instanceof Error ? err.message : 'Failed to load wallet data'
       return false
     } finally {
-      isLoading.value = false
+      if (load === latestLoad) isLoading.value = false
     }
   }
 
-  // Load wallet data once; subsequent callers reuse the same promise.
+  // Load wallet data once; subsequent callers reuse the same promise, and a
+  // failed load is dropped so the next call reads again.
   // Lets the router guard read accurate state even on a hard refresh.
   async function ensureLoaded(): Promise<void> {
-    await (loadPromise ??= loadWalletData())
-  }
-
-  // Create new wallet
-  async function createWallet(password: string, name?: string): Promise<Wallet> {
-    isLoading.value = true
-    error.value = null
-
-    try {
-      const wallet = await walletService.createWallet(password, name)
-      await loadWalletData()
-      return wallet
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to create wallet'
-      throw err
-    } finally {
-      isLoading.value = false
-    }
+    const attempt = (loadPromise ??= loadWalletData())
+    if (!(await attempt) && loadPromise === attempt) loadPromise = null
   }
 
   // Import wallet from mnemonic
@@ -89,6 +88,23 @@ export function useWallet() {
     }
   }
 
+  // Import a phrase, or restore the existing wallet it belongs to under a new password
+  async function restoreWallet(mnemonic: string, password: string, name?: string): Promise<Wallet> {
+    isLoading.value = true
+    error.value = null
+
+    try {
+      const wallet = await walletService.restoreWallet(mnemonic, password, name)
+      await loadWalletData()
+      return wallet
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Failed to restore wallet'
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   // Unlock wallet
   async function unlockWallet(address: string, password: string): Promise<void> {
     error.value = null
@@ -96,8 +112,6 @@ export function useWallet() {
     try {
       await walletService.unlockWallet(address, password)
       await loadWalletData()
-      // Notify listeners that lock state changed
-      window.dispatchEvent(new CustomEvent('wallet-status-changed'))
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to unlock wallet'
       throw err
@@ -108,16 +122,12 @@ export function useWallet() {
   function lockWallet(address: string): void {
     walletService.lockWallet(address)
     unlockedWallets.value = walletService.getUnlockedWallets()
-    // Notify listeners that lock state changed
-    window.dispatchEvent(new CustomEvent('wallet-status-changed'))
   }
 
   // Lock all wallets
   function lockAllWallets(): void {
     walletService.lockAll()
     unlockedWallets.value = []
-    // Notify listeners that lock state changed
-    window.dispatchEvent(new CustomEvent('wallet-status-changed'))
   }
 
   // Set active wallet
@@ -198,7 +208,12 @@ export function useWallet() {
     error.value = null
 
     try {
+      const removed = wallets.value.find((w) => w.baseAddress === address)
       await walletService.deleteWallet(address)
+      if (removed) {
+        const addresses = new Set(removed.accounts.map((a) => a.address))
+        await getSendRecorder().removeFrom?.(addresses)
+      }
       await loadWalletData()
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to delete wallet'
@@ -206,14 +221,15 @@ export function useWallet() {
     }
   }
 
-  // Export mnemonic (requires unlocked wallet)
-  function exportMnemonic(address: string): string {
-    try {
-      return walletService.exportMnemonic(address)
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to export mnemonic'
-      throw err
-    }
+  // Export mnemonic after verifying the wallet password
+  async function exportMnemonicWithPassword(address: string, password: string): Promise<string> {
+    return walletService.exportMnemonicWithPassword(address, password)
+  }
+
+  // Re-encrypt a wallet's key file under a new password
+  async function changePassword(address: string, current: string, next: string): Promise<void> {
+    await walletService.changePassword(address, current, next)
+    await loadWalletData()
   }
 
   // Derive new account
@@ -226,6 +242,15 @@ export function useWallet() {
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to derive account'
       throw err
+    }
+  }
+
+  // Re-reads which wallets are unlocked. Applies session expiry without a storage read.
+  function refreshLockState(): void {
+    const next = walletService.getUnlockedWallets()
+    const current = unlockedWallets.value
+    if (next.length !== current.length || next.some((a, i) => a !== current[i])) {
+      unlockedWallets.value = next
     }
   }
 
@@ -244,9 +269,10 @@ export function useWallet() {
 
     // Methods
     loadWalletData,
+    refreshLockState,
     ensureLoaded,
-    createWallet,
     importWallet,
+    restoreWallet,
     unlockWallet,
     lockWallet,
     lockAllWallets,
@@ -256,7 +282,8 @@ export function useWallet() {
     renameAccount,
     setAccountHidden,
     deleteWallet,
-    exportMnemonic,
+    exportMnemonicWithPassword,
+    changePassword,
     deriveAccount,
   }
 }

@@ -4,6 +4,7 @@ import type { AccountBlockTemplate } from 'znn-typescript-sdk'
 import type { SessionTypes, SignClientTypes, Verify } from '@walletconnect/types'
 import { WalletService } from './wallet-service'
 import { readPersistedChainId, ZenonService } from './zenon-service'
+import { adoptPersistedNetwork } from './persisted-network'
 import { messageProblem } from './message-guard'
 import { accountBlockProblem } from './account-block-validation'
 import { InvalidParamsError, parseAccountBlockJson } from './account-block-params'
@@ -15,6 +16,7 @@ import {
   type WalletRejection,
 } from './dapp-approvals'
 import type { IWalletConnectClient, OutgoingError } from './walletconnect-client'
+import { pruneSessionMeta, recordSessionMeta } from './walletconnect-session-meta'
 
 /**
  * Orchestration for the WalletConnect surface — the interop contract (§2.1 in
@@ -29,6 +31,13 @@ const SUPPORTED_METHODS = ['znn_info', 'znn_sign', 'znn_send']
 const SUPPORTED_EVENTS = ['chainIdChange', 'addressChange']
 
 const WALLET_LOCKED_ERROR: OutgoingError = { kind: 'literal', code: 9000, message: 'Wallet is locked' }
+
+// WalletConnect's own code for an account the session does not hold.
+const ACCOUNT_NOT_APPROVED_ERROR: OutgoingError = {
+  kind: 'literal',
+  code: 5103,
+  message: 'The active account is not approved for this session.',
+}
 
 function invalidParamsError(message: string): OutgoingError {
   return { kind: 'literal', code: -32602, message }
@@ -101,6 +110,16 @@ function sessionChain(session: SessionTypes.Struct): string {
   return session.namespaces[ZENON_NAMESPACE]?.chains?.[0] ?? zenonChain(1)
 }
 
+/**
+ * Whether the session was approved for `address`. Its accounts are fixed
+ * at approval (CAIP-10, `zenon:<chain>:<address>`), so a session never
+ * learns the wallet's other accounts.
+ */
+function sessionHasAccount(session: SessionTypes.Struct | undefined, address: string): boolean {
+  const accounts = session?.namespaces[ZENON_NAMESPACE]?.accounts ?? []
+  return accounts.some((account) => account.split(':')[2] === address)
+}
+
 /** WalletConnect's expiryTimestamp is in seconds. */
 function expiresAtMs(expiryTimestamp: number | undefined): number | undefined {
   return expiryTimestamp === undefined ? undefined : expiryTimestamp * 1000
@@ -143,6 +162,17 @@ export class WalletConnectService {
   private client: IWalletConnectClient | null = null
   private initPromise: Promise<void> | null = null
   private badgeWatcherStarted = false
+  // False until init() delivers the restored session list: a list seen
+  // earlier may be partial, and pruning on it would drop live sessions' meta.
+  private sessionsRestored = false
+
+  private setSessions(list: SessionTypes.Struct[]): void {
+    sessions.value = list
+    if (!this.sessionsRestored) return
+    pruneSessionMeta(list.map((s) => s.topic)).catch((err: unknown) =>
+      console.error('Failed to prune the WalletConnect session meta:', err)
+    )
+  }
 
   // The client is not a defaulted constructor argument: a default would be a
   // static import of the adapter, which statically imports the SDK, putting the
@@ -159,15 +189,16 @@ export class WalletConnectService {
       await impl.init({
         onProposal: (p) => void this.handleProposal(p),
         onRequest: (r) => void this.handleRequest(r),
-        onSessionsChanged: (list) => {
-          sessions.value = list
-        },
+        onSessionsChanged: (list) => this.setSessions(list),
         onSessionEnded: (topic) => {
           // The peer can no longer receive a response, so these are dropped
           // rather than settled.
           dropApprovals((a) => a.id.startsWith(`wc:${topic}:`))
         },
       })
+
+      this.sessionsRestored = true
+      this.setSessions(sessions.value)
 
       this.startBadgeWatcher()
     })()
@@ -192,16 +223,22 @@ export class WalletConnectService {
 
   async disconnect(topic: string): Promise<void> {
     await this.requireClient().disconnect(topic)
-    sessions.value = sessions.value.filter((s) => s.topic !== topic)
+    this.setSessions(sessions.value.filter((s) => s.topic !== topic))
   }
 
-  /** §2.3 item 4 — account-switch broadcast, driven by useWalletConnect's watcher. */
+  /**
+   * §2.3 item 4: account-switch broadcast, driven by useWalletConnect's
+   * watcher. Only the sessions approved for `address` hear about it.
+   */
   async setActiveAccount(address: string): Promise<void> {
     if (!this.client) return
     for (const session of this.client.listSessions()) {
-      const chain = sessionChain(session)
-      await this.client.updateSessionAccounts(session.topic, [`${chain}:${address}`])
-      await this.client.emit(session.topic, { name: 'addressChange', data: address }, chain)
+      if (!sessionHasAccount(session, address)) continue
+      await this.client.emit(
+        session.topic,
+        { name: 'addressChange', data: address },
+        sessionChain(session)
+      )
     }
   }
 
@@ -300,7 +337,7 @@ export class WalletConnectService {
       {
         resolve: async (result) => {
           if (result.kind !== 'connect') return
-          await client.approveProposal(p.id, {
+          const topic = await client.approveProposal(p.id, {
             [ZENON_NAMESPACE]: {
               chains: [chain],
               methods: SUPPORTED_METHODS,
@@ -315,7 +352,12 @@ export class WalletConnectService {
           // awaited full settlement, so the new session is in the SDK's own
           // store now; read it directly instead of waiting on an event that
           // may never come on this side.
-          sessions.value = client.listSessions()
+          try {
+            await recordSessionMeta(topic, { verification, approvedAt: Date.now() })
+          } catch (err) {
+            console.error('Failed to record the WalletConnect session meta:', err)
+          }
+          this.setSessions(client.listSessions())
         },
         reject: async () => {
           await client.rejectProposal(p.id, { kind: 'protocol', rejection: 'USER_REJECTED' })
@@ -337,6 +379,14 @@ export class WalletConnectService {
     const { topic, id: rpcId } = r
     const { method, params, expiryTimestamp } = r.params.request
 
+    const verification = verificationOf(r.verifyContext)
+    if (verification === 'scam') {
+      const peer = this.getPeer(topic)
+      await client.respondError(topic, rpcId, { kind: 'protocol', rejection: 'USER_REJECTED' })
+      toastScam(peer.name, peer.url)
+      return
+    }
+
     if (method === 'znn_info') {
       await this.respondInfo(client, topic, rpcId)
       return
@@ -344,14 +394,6 @@ export class WalletConnectService {
 
     if (method !== 'znn_sign' && method !== 'znn_send') {
       await client.respondError(topic, rpcId, { kind: 'protocol', rejection: 'UNSUPPORTED_METHOD' })
-      return
-    }
-
-    const verification = verificationOf(r.verifyContext)
-    if (verification === 'scam') {
-      const peer = this.getPeer(topic)
-      await client.respondError(topic, rpcId, { kind: 'protocol', rejection: 'USER_REJECTED' })
-      toastScam(peer.name, peer.url)
       return
     }
 
@@ -377,11 +419,33 @@ export class WalletConnectService {
     }
   }
 
+  /** Refuses the request when the session was not approved for the active account. */
+  private async refuseUnapprovedAccount(
+    client: IWalletConnectClient,
+    topic: string,
+    rpcId: number,
+    address: string
+  ): Promise<boolean> {
+    const session = client.listSessions().find((s) => s.topic === topic)
+    if (sessionHasAccount(session, address)) return false
+    await client.respondError(topic, rpcId, ACCOUNT_NOT_APPROVED_ERROR)
+    return true
+  }
+
   private async respondInfo(client: IWalletConnectClient, topic: string, rpcId: number): Promise<void> {
     const address = await WalletService.getInstance().getActiveAccount()
     if (!address) {
       await client.respondError(topic, rpcId, WALLET_LOCKED_ERROR)
       return
+    }
+    if (await this.refuseUnapprovedAccount(client, topic, rpcId, address)) return
+
+    // Reports the node in storage, which another window may have switched
+    // since this one loaded. An unreachable node is still the one in use.
+    try {
+      await adoptPersistedNetwork()
+    } catch (err) {
+      console.error('Could not connect to the stored node:', err)
     }
 
     await client.respond(topic, rpcId, {
@@ -413,6 +477,7 @@ export class WalletConnectService {
       await client.respondError(topic, rpcId, WALLET_LOCKED_ERROR)
       return
     }
+    if (await this.refuseUnapprovedAccount(client, topic, rpcId, activeAddress)) return
 
     const peer = this.getPeer(topic)
     const enqueued = enqueueApproval(
@@ -465,6 +530,7 @@ export class WalletConnectService {
       await client.respondError(topic, rpcId, WALLET_LOCKED_ERROR)
       return
     }
+    if (await this.refuseUnapprovedAccount(client, topic, rpcId, activeAddress)) return
     if (parsed.fromAddress !== activeAddress) {
       // The wallet, never the dApp, decides which key signs — a fromAddress
       // that isn't the active account is refused here, before any dialog.

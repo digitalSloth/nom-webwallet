@@ -88,9 +88,9 @@ export class SignClientAdapter implements IWalletConnectClient {
     return this.requireClient().session.getAll()
   }
 
-  async approveProposal(id: number, namespaces: SessionTypes.Namespaces): Promise<void> {
+  async approveProposal(id: number, namespaces: SessionTypes.Namespaces): Promise<string> {
     const { acknowledged } = await this.requireClient().approve({ id, namespaces })
-    await acknowledged()
+    return (await acknowledged()).topic
   }
 
   async rejectProposal(id: number, error: OutgoingError): Promise<void> {
@@ -109,19 +109,6 @@ export class SignClientAdapter implements IWalletConnectClient {
       topic,
       response: { id: rpcId, jsonrpc: '2.0', error: toSdkError(error) },
     })
-  }
-
-  async updateSessionAccounts(topic: string, accounts: string[]): Promise<void> {
-    const client = this.requireClient()
-    const session = client.session.get(topic)
-    const namespaces: SessionTypes.Namespaces = Object.fromEntries(
-      Object.entries(session.namespaces).map(([key, namespace]) => [
-        key,
-        { ...namespace, accounts },
-      ])
-    )
-    const { acknowledged } = await client.update({ topic, namespaces })
-    await acknowledged()
   }
 
   async emit(topic: string, event: { name: string; data: unknown }, chainId: string): Promise<void> {

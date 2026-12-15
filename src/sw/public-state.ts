@@ -1,8 +1,8 @@
 import { DEFAULT_NODE_URL, STORAGE_KEY_CHAIN_ID, STORAGE_KEY_SELECTED_NODE, STORAGE_KEY_WALLETS } from '@/config'
 import type { WalletStorage } from '@/types'
 import type { PortEventMessage, ProviderEventName } from '@/core/inpage-protocol'
-import { list as listGrantedOrigins } from '@/core/site-permissions'
-import { broadcastEvent } from './ports'
+import { list as listGrantedOrigins, pruneAccounts, revokeAll } from '@/core/site-permissions'
+import { broadcastEvent, disconnectAllPorts } from './ports'
 
 /**
  * Reads address/chainId/nodeUrl straight from chrome.storage.local — never
@@ -50,6 +50,36 @@ async function broadcastToGrantedOrigins(message: PortEventMessage): Promise<voi
   }
 }
 
+// Each origin hears the new address only when it was approved for it,
+// and an empty list otherwise, so no site can collect the addresses of
+// accounts it was never shown.
+async function broadcastAccountsChanged(address: string | null): Promise<void> {
+  const origins = await listGrantedOrigins()
+  for (const { origin, accounts } of origins) {
+    const shared = address !== null && accounts?.includes(address) === true
+    broadcastEvent(origin, eventMessage('accountsChanged', shared ? [address] : []))
+  }
+}
+
+function accountAddresses(data: WalletStorage | undefined): string[] {
+  return (data?.wallets ?? []).flatMap((w) => w.accounts.map((a) => a.address))
+}
+
+// A removed wallet's accounts leave every grant. With no wallet left,
+// every grant goes and every connected page is cut off.
+async function dropRemovedAccounts(
+  before: WalletStorage | undefined,
+  after: WalletStorage | undefined
+): Promise<void> {
+  if ((before?.wallets.length ?? 0) > 0 && (after?.wallets.length ?? 0) === 0) {
+    await revokeAll()
+    disconnectAllPorts()
+    return
+  }
+  const remaining = new Set(accountAddresses(after))
+  await pruneAccounts(accountAddresses(before).filter((a) => !remaining.has(a)))
+}
+
 // Registered synchronously at module top level (background.ts imports this
 // module for its side effect), so any storage write wakes a terminated
 // worker and is never missed.
@@ -64,9 +94,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     const after = changes[STORAGE_KEY_WALLETS].newValue as WalletStorage | undefined
     const oldAddress = before?.activeAccountAddress ?? null
     const newAddress = after?.activeAccountAddress ?? null
-    if (oldAddress !== newAddress) {
-      void broadcastToGrantedOrigins(eventMessage('accountsChanged', newAddress ? [newAddress] : []))
-    }
+    void dropRemovedAccounts(before, after)
+      .catch((err: unknown) => console.error('Pruning site permissions failed', err))
+      .then(() => {
+        if (oldAddress !== newAddress) return broadcastAccountsChanged(newAddress)
+      })
   }
 
   if (STORAGE_KEY_CHAIN_ID in changes) {

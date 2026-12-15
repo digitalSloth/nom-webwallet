@@ -16,6 +16,7 @@ const networkState = {
     networkState.chainId.value = stored.chainId
   }),
 }
+const sessionsRef = ref<unknown[]>([])
 const service = {
   initialize: vi.fn(async () => {}),
   setActiveAccount: vi.fn(async () => {}),
@@ -28,10 +29,14 @@ vi.mock('@/config', async (importOriginal) => ({
 }))
 vi.mock('@/core/walletconnect-service', () => ({
   WalletConnectService: { getInstance: () => service },
-  walletConnectSessions: ref([]),
+  walletConnectSessions: sessionsRef,
 }))
+const readSessionMeta = vi.hoisted(() => vi.fn(async () => ({})))
+vi.mock('@/core/walletconnect-session-meta', () => ({ readSessionMeta }))
 vi.mock('@/core/composables/useWallet', () => ({ useWallet: () => walletState }))
 vi.mock('@/core/composables/useNetwork', () => ({ useNetwork: () => networkState }))
+const adoptPersistedNetwork = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/core/persisted-network', () => ({ adoptPersistedNetwork }))
 
 type StorageListener = (changes: Record<string, unknown>, areaName: string) => void
 let storageListener: StorageListener = () => {}
@@ -46,6 +51,7 @@ vi.stubGlobal('chrome', {
 // One module instance for the whole file: its watchers register once.
 const { useWalletConnect } = await import('@/core/composables/useWalletConnect')
 await useWalletConnect().initialize()
+const readsAtInit = readSessionMeta.mock.calls.length
 
 beforeEach(async () => {
   stored.activeAccountAddress = 'z1account-a'
@@ -85,6 +91,22 @@ describe('useWalletConnect in the extension window', () => {
     expect(service.emitChainIdChange).toHaveBeenCalledWith(3)
   })
 
+  it('adopts the node another window switched to', async () => {
+    await storageChanged('nom-wallet-selected-node')
+
+    expect(adoptPersistedNetwork).toHaveBeenCalledOnce()
+  })
+
+  it('logs a node switch it cannot connect to', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    adoptPersistedNetwork.mockRejectedValueOnce(new Error('Connection timed out'))
+
+    await storageChanged('nom-wallet-selected-node')
+
+    expect(error).toHaveBeenCalledWith('Could not connect to the stored node:', expect.any(Error))
+    error.mockRestore()
+  })
+
   it('sends nothing when the stored values match this window', async () => {
     await storageChanged('nom-wallet-storage')
     await storageChanged('nom-wallet-chain-id')
@@ -99,5 +121,14 @@ describe('useWalletConnect in the extension window', () => {
     await storageChanged('nom-wallet-storage', 'session')
 
     expect(walletState.loadWalletData).not.toHaveBeenCalled()
+  })
+
+  it('never reads session meta, including after a session change', async () => {
+    sessionsRef.value = [{ topic: 'a' }]
+    await nextTick()
+
+    expect(readsAtInit).toBe(0)
+    expect(readSessionMeta).not.toHaveBeenCalled()
+    expect(useWalletConnect().sessionMeta.value).toEqual({})
   })
 })
